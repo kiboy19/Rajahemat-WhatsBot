@@ -1,0 +1,350 @@
+<?php
+
+namespace Tests\Feature\Domains\Automation;
+
+use App\Domains\Automation\Contracts\OptOutCommandHandlerInterface;
+use App\Domains\Automation\Jobs\SendBotReplyJob;
+use App\Domains\Automation\Services\AccountConfigPublisher;
+use App\Domains\Automation\Services\AutoReplyEngine;
+use App\Domains\Inbox\Services\InboundEventHandler;
+use App\Domains\Inbox\Services\InboxService;
+use App\Domains\Waha\Contracts\WahaGatewayInterface;
+use App\Domains\Waha\Data\NormalizedWahaEvent;
+use App\Domains\Waha\Data\WahaQrCode;
+use App\Domains\Waha\Data\WahaSendResult;
+use App\Domains\Waha\Data\WahaSessionInfo;
+use App\Models\BusinessHour;
+use App\Models\Contact;
+use App\Models\Conversation;
+use App\Models\MenuNode;
+use App\Models\Message;
+use App\Models\User;
+use App\Models\WebhookEvent;
+use App\Models\WhatsappAccount;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+class AutoReplyEngineAndBotJobTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function createPublishedAccount(): array
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create([
+            'label' => 'CS 1',
+            'waha_session_name' => 'rajahemat_cs_1',
+            'connection_status' => WhatsappAccount::STATUS_WORKING,
+            'requires_manual_verification' => false,
+            'stale_message_minutes' => 15,
+            'fallback_repeat_limit' => 2,
+        ]);
+
+        // Open Mon-Fri 09:00-17:00 WIB
+        for ($d = 1; $d <= 5; $d++) {
+            BusinessHour::create([
+                'whatsapp_account_id' => $account->id,
+                'day_of_week' => $d,
+                'start_time' => '09:00:00',
+                'end_time' => '17:00:00',
+                'is_active' => true,
+            ]);
+        }
+
+        MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'title' => 'Menu Utama',
+            'body_template' => 'Halo Rajahemat!',
+            'action_type' => MenuNode::ACTION_SUBMENU,
+            'is_root' => true,
+            'is_active' => true,
+        ]);
+
+        app(AccountConfigPublisher::class)->publish($owner, $account);
+        $account->refresh();
+
+        $contact = Contact::create([
+            'whatsapp_account_id' => $account->id,
+            'external_chat_id' => '6281234567890@c.us',
+            'phone_e164' => '+6281234567890',
+        ]);
+        $conv = Conversation::create([
+            'whatsapp_account_id' => $account->id,
+            'contact_id' => $contact->id,
+            'mode' => Conversation::MODE_BOT,
+            'mode_version' => 1,
+        ]);
+
+        return [$owner, $account, $contact, $conv];
+    }
+
+    public function test_stale_inbound_message_skips_auto_reply_but_still_processes_stop_command(): void
+    {
+        Queue::fake();
+        [, $account, $contact, $conv] = $this->createPublishedAccount();
+
+        $optOutCalled = 0;
+        $this->app->instance(OptOutCommandHandlerInterface::class, new class($optOutCalled) implements OptOutCommandHandlerInterface
+        {
+            public function __construct(public int &$calls) {}
+
+            public function handleOptOut(WhatsappAccount $account, Contact $contact, Message $inboundMessage): ?string
+            {
+                $this->calls++;
+
+                return 'Anda telah berhenti menerima pesan promosi.';
+            }
+        });
+
+        // Freeze time to Monday 10:00 WIB (open hours)
+        $nowUtc = CarbonImmutable::parse('2026-12-07 10:00:00', 'Asia/Jakarta')->utc();
+        CarbonImmutable::setTestNow($nowUtc);
+        \Illuminate\Support\Carbon::setTestNow($nowUtc);
+
+        $staleMenu = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_INBOUND,
+            'sender_type' => Message::SENDER_CUSTOMER,
+            'body' => 'MENU',
+            'delivery_status' => Message::STATUS_DELIVERED,
+            'provider_timestamp' => $nowUtc->subMinutes(20),
+        ]);
+
+        $engine = app(AutoReplyEngine::class);
+        $d1 = $engine->evaluateAndQueue($account, $contact, $conv, $staleMenu);
+        $this->assertSame('skipped_stale', $d1->stage);
+        Queue::assertNothingPushed();
+
+        // Stale STOP must STILL process Stage 2 opt-out!
+        $staleStop = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_INBOUND,
+            'sender_type' => Message::SENDER_CUSTOMER,
+            'body' => 'STOP!',
+            'delivery_status' => Message::STATUS_DELIVERED,
+            'provider_timestamp' => $nowUtc->subMinutes(20),
+        ]);
+        $d2 = $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $staleStop);
+        $this->assertSame('opt_out', $d2->stage);
+        $this->assertSame(1, $optOutCalled);
+        Queue::assertPushedOn('inbound', SendBotReplyJob::class);
+
+        CarbonImmutable::setTestNow();
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+
+    public function test_closed_notice_sent_once_per_continuous_closed_window_and_admin_mode_silences_bot(): void
+    {
+        Queue::fake();
+        [, $account, $contact, $conv] = $this->createPublishedAccount();
+        $engine = app(AutoReplyEngine::class);
+
+        // Saturday 10:00 WIB (closed weekend)
+        $satUtc = CarbonImmutable::parse('2026-12-05 10:00:00', 'Asia/Jakarta')->utc();
+        CarbonImmutable::setTestNow($satUtc);
+        \Illuminate\Support\Carbon::setTestNow($satUtc);
+
+        $m1 = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_INBOUND,
+            'sender_type' => Message::SENDER_CUSTOMER,
+            'body' => 'Halo',
+            'delivery_status' => Message::STATUS_DELIVERED,
+            'provider_timestamp' => $satUtc,
+        ]);
+        $engine->evaluateAndQueue($account, $contact, $conv, $m1);
+        Queue::assertPushed(SendBotReplyJob::class, 1);
+
+        // Sunday 12:00 WIB (same continuous weekend closed window) -> NO 2nd closed notice
+        $sunUtc = CarbonImmutable::parse('2026-12-06 12:00:00', 'Asia/Jakarta')->utc();
+        CarbonImmutable::setTestNow($sunUtc);
+        \Illuminate\Support\Carbon::setTestNow($sunUtc);
+
+        $m2 = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_INBOUND,
+            'sender_type' => Message::SENDER_CUSTOMER,
+            'body' => 'Halo lagi',
+            'delivery_status' => Message::STATUS_DELIVERED,
+            'provider_timestamp' => $sunUtc,
+        ]);
+        $d2 = $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $m2);
+        $this->assertSame('closed_already_notified', $d2->stage);
+        Queue::assertPushed(SendBotReplyJob::class, 1);
+
+        // Admin mode silences bot even during open hours
+        $monUtc = CarbonImmutable::parse('2026-12-07 10:00:00', 'Asia/Jakarta')->utc();
+        CarbonImmutable::setTestNow($monUtc);
+        \Illuminate\Support\Carbon::setTestNow($monUtc);
+
+        $conv->update(['mode' => Conversation::MODE_ADMIN]);
+        $m3 = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_INBOUND,
+            'sender_type' => Message::SENDER_CUSTOMER,
+            'body' => 'MENU',
+            'delivery_status' => Message::STATUS_DELIVERED,
+            'provider_timestamp' => $monUtc,
+        ]);
+        $d3 = $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $m3);
+        $this->assertSame('skipped_admin_mode', $d3->stage);
+        Queue::assertPushed(SendBotReplyJob::class, 1);
+
+        CarbonImmutable::setTestNow();
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+
+    public function test_fallback_stops_repeating_after_limit_within_30_minutes_and_resets_on_valid_command(): void
+    {
+        Queue::fake();
+        [, $account, $contact, $conv] = $this->createPublishedAccount();
+        $engine = app(AutoReplyEngine::class);
+
+        $monUtc = CarbonImmutable::parse('2026-12-07 10:00:00', 'Asia/Jakarta')->utc();
+        CarbonImmutable::setTestNow($monUtc);
+        \Illuminate\Support\Carbon::setTestNow($monUtc);
+
+        // 1st unrecognized + 2nd captionless image -> both dispatch fallback (limit = 2)
+        $m1 = Message::create(['conversation_id' => $conv->id, 'whatsapp_account_id' => $account->id, 'direction' => Message::DIRECTION_INBOUND, 'sender_type' => Message::SENDER_CUSTOMER, 'body' => 'asdfg', 'delivery_status' => Message::STATUS_DELIVERED, 'provider_timestamp' => $monUtc]);
+        $m2 = Message::create(['conversation_id' => $conv->id, 'whatsapp_account_id' => $account->id, 'direction' => Message::DIRECTION_INBOUND, 'sender_type' => Message::SENDER_CUSTOMER, 'body' => null, 'media_placeholder' => '[Media: sticker]', 'delivery_status' => Message::STATUS_DELIVERED, 'provider_timestamp' => $monUtc->addMinute()]);
+        $m3 = Message::create(['conversation_id' => $conv->id, 'whatsapp_account_id' => $account->id, 'direction' => Message::DIRECTION_INBOUND, 'sender_type' => Message::SENDER_CUSTOMER, 'body' => 'xyz', 'delivery_status' => Message::STATUS_DELIVERED, 'provider_timestamp' => $monUtc->addMinutes(2)]);
+
+        $this->assertSame('fallback', $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $m1)->stage);
+        $this->assertSame('fallback', $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $m2)->stage);
+        $this->assertSame('fallback_suppressed', $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $m3)->stage);
+        Queue::assertPushed(SendBotReplyJob::class, 2);
+
+        // Valid command MENU resets consecutive_fallback_count -> 0
+        $m4 = Message::create(['conversation_id' => $conv->id, 'whatsapp_account_id' => $account->id, 'direction' => Message::DIRECTION_INBOUND, 'sender_type' => Message::SENDER_CUSTOMER, 'body' => 'MENU', 'delivery_status' => Message::STATUS_DELIVERED, 'provider_timestamp' => $monUtc->addMinutes(3)]);
+        $this->assertSame('menu', $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $m4)->stage);
+        $this->assertSame(0, $conv->fresh()->consecutive_fallback_count);
+        Queue::assertPushed(SendBotReplyJob::class, 3);
+
+        CarbonImmutable::setTestNow();
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+
+    public function test_send_bot_reply_job_cancels_send_if_admin_took_over_while_job_was_queued(): void
+    {
+        [$owner, $account, , $conv] = $this->createPublishedAccount();
+
+        $botMsg = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_OUTBOUND,
+            'sender_type' => Message::SENDER_BOT,
+            'body' => 'Balasan bot tertunda',
+            'delivery_status' => Message::STATUS_PENDING,
+            'provider_timestamp' => now('UTC'),
+        ]);
+
+        // Admin takes over while job is sitting in queue (R-06)
+        app(InboxService::class)->takeover($owner, $conv);
+
+        $sendCalls = 0;
+        $fakeGateway = new class($sendCalls) implements WahaGatewayInterface
+        {
+            public function __construct(public int &$calls) {}
+
+            public function createAndStartSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'working');
+            }
+
+            public function getSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'working');
+            }
+
+            public function stopSession(string $sessionName): void {}
+
+            public function logoutSession(string $sessionName): void {}
+
+            public function getQrCode(string $sessionName): WahaQrCode
+            {
+                return new WahaQrCode('image/png', '');
+            }
+
+            public function sendText(string $sessionName, string $chatId, string $text): WahaSendResult
+            {
+                $this->calls++;
+
+                return new WahaSendResult('should_not_be_called');
+            }
+
+            public function sendImage(string $sessionName, string $chatId, string $mimeType, string $base64Data, ?string $caption = null, ?string $filename = null): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function resolveLid(string $sessionName, string $lid): ?\App\Domains\Waha\Data\WahaResolvedContact
+            {
+                return null;
+            }
+
+            public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 10): array
+            {
+                return [];
+            }
+        };
+
+        $job = new SendBotReplyJob($botMsg->id, expectedModeVersion: 1, allowInAdminMode: false);
+        $this->assertSame(1, $job->tries);
+        $job->handle($fakeGateway);
+
+        $this->assertSame(0, $sendCalls);
+        $this->assertSame(Message::STATUS_CANCELLED, $botMsg->fresh()->delivery_status);
+    }
+
+    public function test_from_me_outbound_echo_never_triggers_auto_reply_end_to_end(): void
+    {
+        Queue::fake();
+        [, $account] = $this->createPublishedAccount();
+
+        $monUtc = CarbonImmutable::parse('2026-12-07 10:00:00', 'Asia/Jakarta')->utc();
+        CarbonImmutable::setTestNow($monUtc);
+        \Illuminate\Support\Carbon::setTestNow($monUtc);
+
+        $wh = WebhookEvent::create([
+            'whatsapp_account_id' => $account->id,
+            'waha_session_name' => $account->waha_session_name,
+            'event_type' => 'message.any',
+            'dedup_key' => hash('sha256', 'echo_from_me_1'),
+            'processing_status' => WebhookEvent::STATUS_RECEIVED,
+            'received_at' => $monUtc,
+        ]);
+
+        $echo = new NormalizedWahaEvent(
+            eventType: 'message.any',
+            sessionName: $account->waha_session_name,
+            dedupKey: $wh->dedup_key,
+            providerMessageId: 'echo_1',
+            externalChatId: '6281234567890@c.us',
+            externalLid: null,
+            phoneE164: '+6281234567890',
+            fromMe: true,
+            body: 'MENU',
+            hasMedia: false,
+            mediaUrl: null,
+            mediaMimeType: null,
+            ackLevel: null,
+            sessionStatus: null,
+            providerTimestampUtc: $monUtc,
+            isIgnored: false,
+            ignoreReason: null,
+        );
+
+        app(InboundEventHandler::class)->handle($wh->id, $echo);
+        Queue::assertNothingPushed();
+
+        CarbonImmutable::setTestNow();
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+}

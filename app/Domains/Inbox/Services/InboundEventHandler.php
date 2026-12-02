@@ -2,6 +2,7 @@
 
 namespace App\Domains\Inbox\Services;
 
+use App\Domains\Automation\Services\AutoReplyEngine;
 use App\Domains\Media\Services\PrivateMediaService;
 use App\Domains\Waha\Data\NormalizedWahaEvent;
 use App\Domains\Waha\Services\WhatsappAccountSessionService;
@@ -27,6 +28,7 @@ class InboundEventHandler
         private readonly ContactResolverService $contactResolver,
         private readonly PrivateMediaService $mediaService,
         private readonly WhatsappAccountSessionService $sessionService,
+        private readonly AutoReplyEngine $autoReplyEngine,
     ) {}
 
     public function handle(int $webhookEventId, NormalizedWahaEvent $event): string
@@ -174,7 +176,7 @@ class InboundEventHandler
                 }
             }
 
-            Message::create([
+            $createdMessage = Message::create([
                 'conversation_id' => $conversation->id,
                 'whatsapp_account_id' => $account->id,
                 'direction' => $event->fromMe ? Message::DIRECTION_OUTBOUND : Message::DIRECTION_INBOUND,
@@ -199,6 +201,11 @@ class InboundEventHandler
             }
 
             $conversation->update($conversationUpdate);
+
+            // Only inbound customer messages trigger 7-stage Auto-Reply (never fromMe echoes!).
+            if (! $event->fromMe) {
+                $this->autoReplyEngine->evaluateAndQueue($account, $contact, $conversation->fresh(), $createdMessage);
+            }
         });
 
         return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_PROCESSED);
