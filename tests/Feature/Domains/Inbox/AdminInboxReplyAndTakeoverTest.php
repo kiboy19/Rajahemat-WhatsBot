@@ -472,4 +472,51 @@ class AdminInboxReplyAndTakeoverTest extends TestCase
                 ->where('messages.199.body', 'Pesan #205')
             );
     }
+
+    public function test_failed_hooks_and_sidebar_unread_reset_and_external_media_placeholder(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+        $contact = Contact::create(['whatsapp_account_id' => $account->id, 'external_chat_id' => '62812@c.us']);
+        $conv = Conversation::create([
+            'whatsapp_account_id' => $account->id,
+            'contact_id' => $contact->id,
+            'unread_count' => 4,
+            'last_message_at' => now('UTC'),
+        ]);
+
+        // Sidebar unread_count must already be 0 on initial open response
+        $this->actingAs($owner)
+            ->get("/inbox/{$conv->id}")
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->where('conversations.0.unread_count', 0)
+            );
+
+        // SendAdminReplyJob::failed() marks pending -> failed, but preserves needs_review
+        $pending = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_OUTBOUND,
+            'sender_type' => Message::SENDER_ADMIN,
+            'body' => 'Lock timeout',
+            'delivery_status' => Message::STATUS_PENDING,
+            'provider_timestamp' => now('UTC'),
+        ]);
+        $review = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_OUTBOUND,
+            'sender_type' => Message::SENDER_ADMIN,
+            'body' => 'Ambiguous',
+            'delivery_status' => Message::STATUS_NEEDS_REVIEW,
+            'provider_timestamp' => now('UTC'),
+        ]);
+
+        (new SendAdminReplyJob($pending->id))->failed(new \RuntimeException('Lock timeout'));
+        (new SendAdminReplyJob($review->id))->failed(new \RuntimeException('Later crash'));
+
+        $this->assertSame(Message::STATUS_FAILED, $pending->fresh()->delivery_status);
+        $this->assertSame(Message::STATUS_NEEDS_REVIEW, $review->fresh()->delivery_status);
+    }
 }

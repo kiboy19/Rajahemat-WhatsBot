@@ -147,7 +147,13 @@ class WhatsappAccountController extends Controller
             'admin_ids.*' => ['integer', 'exists:users,id'],
         ]);
 
-        $account->assignedAdmins()->sync($data['admin_ids']);
+        $validAdminIds = User::query()
+            ->where('role', User::ROLE_ADMIN)
+            ->whereIn('id', $data['admin_ids'])
+            ->pluck('id')
+            ->all();
+
+        $account->assignedAdmins()->sync($validAdminIds);
 
         AuditLog::create([
             'actor_user_id' => $request->user()->id,

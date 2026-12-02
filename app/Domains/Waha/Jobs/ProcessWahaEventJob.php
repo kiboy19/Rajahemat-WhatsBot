@@ -10,6 +10,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Throwable;
 
 class ProcessWahaEventJob implements ShouldQueue
 {
@@ -29,5 +30,16 @@ class ProcessWahaEventJob implements ShouldQueue
         if ($status === WebhookEvent::STATUS_DEFERRED_ACK && $this->attempts() < $this->tries) {
             $this->release(3);
         }
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        WebhookEvent::query()
+            ->whereKey($this->webhookEventId)
+            ->update([
+                'processing_status' => WebhookEvent::STATUS_FAILED,
+                'processed_at' => now('UTC'),
+                'error_message' => mb_substr($exception->getMessage(), 0, 500),
+            ]);
     }
 }

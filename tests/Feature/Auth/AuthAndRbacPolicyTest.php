@@ -102,4 +102,25 @@ class AuthAndRbacPolicyTest extends TestCase
         $this->assertFalse(Gate::forUser($admin)->allows('viewQr', $accountA));
         $this->assertFalse(Gate::forUser($admin)->allows('manage', $accountA));
     }
+
+    public function test_login_is_rate_limited_and_owner_cannot_demote_self(): void
+    {
+        $owner = User::factory()->owner()->create([
+            'email' => 'owner2@rajahemat.id',
+            'password' => 'secret1234',
+        ]);
+
+        // Owner cannot demote self to admin
+        $this->actingAs($owner)
+            ->patch("/users/{$owner->id}", ['role' => User::ROLE_ADMIN])
+            ->assertSessionHasErrors('role');
+        $this->assertTrue($owner->fresh()->isOwner());
+
+        // Logout and hit /login 6 times with wrong password -> 6th returns 429
+        $this->post('/logout');
+        for ($i = 0; $i < 5; $i++) {
+            $this->post('/login', ['email' => 'owner2@rajahemat.id', 'password' => 'wrong'])->assertStatus(302);
+        }
+        $this->post('/login', ['email' => 'owner2@rajahemat.id', 'password' => 'wrong'])->assertStatus(429);
+    }
 }

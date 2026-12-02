@@ -93,8 +93,13 @@ class UserManagementController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
-        if ($user->id === $request->user()->id && array_key_exists('is_active', $data) && ! $data['is_active']) {
-            return back()->withErrors(['is_active' => 'Tidak dapat menonaktifkan akun sendiri.']);
+        if ($user->id === $request->user()->id) {
+            if (array_key_exists('is_active', $data) && ! $data['is_active']) {
+                return back()->withErrors(['is_active' => 'Tidak dapat menonaktifkan akun sendiri.']);
+            }
+            if (array_key_exists('role', $data) && $data['role'] !== User::ROLE_OWNER) {
+                return back()->withErrors(['role' => 'Tidak dapat menurunkan peran akun pemilik sendiri.']);
+            }
         }
 
         $user->update($data);
@@ -123,6 +128,10 @@ class UserManagementController extends Controller
             'account_ids' => ['present', 'array'],
             'account_ids.*' => ['integer', 'exists:whatsapp_accounts,id'],
         ]);
+
+        if ($user->isOwner()) {
+            return back()->withErrors(['account_ids' => 'Pemilik sudah memiliki akses ke semua nomor WhatsApp.']);
+        }
 
         $user->assignedWhatsappAccounts()->sync($data['account_ids']);
 

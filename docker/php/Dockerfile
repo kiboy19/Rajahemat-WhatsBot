@@ -24,7 +24,7 @@ RUN apk add --no-cache \
  && docker-php-ext-enable redis \
  && apk del $PHPIZE_DEPS
 
-RUN printf "zend.exception_ignore_args = On\nexpose_php = Off\n" > /usr/local/etc/php/conf.d/99-security.ini
+RUN printf "zend.exception_ignore_args = On\nexpose_php = Off\nupload_max_filesize = 8M\npost_max_size = 10M\n" > /usr/local/etc/php/conf.d/99-security.ini
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 

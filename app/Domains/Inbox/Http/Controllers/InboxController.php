@@ -40,6 +40,13 @@ class InboxController extends Controller
 
         $allowedAccountIds = $accounts->pluck('id')->all();
 
+        if ($conversation !== null) {
+            Gate::authorize('view', $conversation);
+            if ($conversation->unread_count > 0) {
+                $conversation->update(['unread_count' => 0]);
+            }
+        }
+
         $accountIdFilter = $request->integer('account_id') ?: null;
         if ($accountIdFilter !== null && ! in_array($accountIdFilter, $allowedAccountIds, true)) {
             abort(403);
@@ -98,12 +105,6 @@ class InboxController extends Controller
         $messages = [];
 
         if ($conversation !== null) {
-            Gate::authorize('view', $conversation);
-
-            if ($conversation->unread_count > 0) {
-                $conversation->update(['unread_count' => 0]);
-            }
-
             $conversation->load(['whatsappAccount', 'contact', 'assignedAdmin:id,name']);
             $selectedConversation = [
                 'id' => $conversation->id,

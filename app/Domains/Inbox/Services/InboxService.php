@@ -9,6 +9,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -86,34 +87,38 @@ class InboxService
             ]);
         }
 
-        if ($conversation->mode !== Conversation::MODE_ADMIN) {
-            $this->takeover($actor, $conversation, $ipAddress);
-        }
-
         $mediaAsset = $image !== null ? $this->mediaService->storeUploadedImage($image, $actor) : null;
 
-        $now = now('UTC');
-        $message = Message::create([
-            'conversation_id' => $conversation->id,
-            'whatsapp_account_id' => $conversation->whatsapp_account_id,
-            'direction' => Message::DIRECTION_OUTBOUND,
-            'sender_type' => Message::SENDER_ADMIN,
-            'sender_user_id' => $actor->id,
-            'body' => $trimmedBody !== '' ? $trimmedBody : null,
-            'media_asset_id' => $mediaAsset?->id,
-            'delivery_status' => Message::STATUS_PENDING,
-            'provider_timestamp' => $now,
-            'created_at' => $now,
-        ]);
+        $message = DB::transaction(function () use ($actor, $conversation, $trimmedBody, $mediaAsset, $ipAddress): Message {
+            if ($conversation->mode !== Conversation::MODE_ADMIN) {
+                $this->takeover($actor, $conversation, $ipAddress);
+            }
 
-        $preview = $trimmedBody !== '' ? $trimmedBody : '[Gambar]';
-        $conversation->update([
-            'last_message_at' => $now,
-            'last_message_preview' => Str::limit($preview, 240),
-            'unread_count' => 0,
-        ]);
+            $now = now('UTC');
+            $created = Message::create([
+                'conversation_id' => $conversation->id,
+                'whatsapp_account_id' => $conversation->whatsapp_account_id,
+                'direction' => Message::DIRECTION_OUTBOUND,
+                'sender_type' => Message::SENDER_ADMIN,
+                'sender_user_id' => $actor->id,
+                'body' => $trimmedBody !== '' ? $trimmedBody : null,
+                'media_asset_id' => $mediaAsset?->id,
+                'delivery_status' => Message::STATUS_PENDING,
+                'provider_timestamp' => $now,
+                'created_at' => $now,
+            ]);
 
-        SendAdminReplyJob::dispatch($message->id)->onQueue('admin');
+            $preview = $trimmedBody !== '' ? $trimmedBody : '[Gambar]';
+            $conversation->update([
+                'last_message_at' => $now,
+                'last_message_preview' => Str::limit($preview, 240),
+                'unread_count' => 0,
+            ]);
+
+            SendAdminReplyJob::dispatch($created->id)->onQueue('admin')->afterCommit();
+
+            return $created;
+        });
 
         return $message;
     }

@@ -60,7 +60,10 @@ class PrivateMediaService
      */
     public function downloadWahaInboundMedia(string $wahaMediaUrl, ?string $hintMimeType = null): array
     {
-        $cleanHint = $hintMimeType ? explode(';', strtolower(trim($hintMimeType)))[0] : null;
+        $cleanHint = $hintMimeType !== null ? trim(explode(';', strtolower(trim($hintMimeType)))[0]) : null;
+        if ($cleanHint === '') {
+            $cleanHint = null;
+        }
         if ($cleanHint !== null && ! isset(self::ALLOWED_INBOUND_MIMES[$cleanHint])) {
             return [
                 'asset' => null,
@@ -77,6 +80,7 @@ class PrivateMediaService
 
         try {
             $response = Http::withHeaders(['X-Api-Key' => (string) config('waha.api_key')])
+                ->withOptions(['stream' => true])
                 ->withoutRedirecting()
                 ->connectTimeout((int) config('waha.connect_timeout', 5))
                 ->timeout((int) config('waha.timeout', 25))
@@ -95,11 +99,39 @@ class PrivateMediaService
             ];
         }
 
-        $bytes = $response->body();
-        if ($bytes === '' || strlen($bytes) > self::MAX_BYTES) {
+        $contentLength = $response->header('Content-Length');
+        if (is_numeric($contentLength) && (int) $contentLength > self::MAX_BYTES) {
             return [
                 'asset' => null,
                 'placeholder' => '[Media: melebihi batas 5 MB tidak diunduh]',
+            ];
+        }
+
+        $stream = $response->toPsrResponse()->getBody();
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+        $bytes = '';
+        while (! $stream->eof()) {
+            $chunk = $stream->read(65536);
+            if ($chunk === '') {
+                break;
+            }
+            $bytes .= $chunk;
+            if (strlen($bytes) > self::MAX_BYTES) {
+                $stream->close();
+
+                return [
+                    'asset' => null,
+                    'placeholder' => '[Media: melebihi batas 5 MB tidak diunduh]',
+                ];
+            }
+        }
+
+        if ($bytes === '') {
+            return [
+                'asset' => null,
+                'placeholder' => '[Media: tidak tersedia di WAHA]',
             ];
         }
 

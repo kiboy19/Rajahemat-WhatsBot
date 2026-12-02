@@ -146,5 +146,20 @@ class PrivateMediaAccessAndSsrfTest extends TestCase
         $vidResult = $service->downloadWahaInboundMedia('http://waha.internal:3000/api/files/clip.mp4', 'video/mp4');
         $this->assertNull($vidResult['asset']);
         $this->assertSame('[Media: video/mp4 tidak diunduh]', $vidResult['placeholder']);
+
+        // Spaced MIME parameter (e.g. "image/png ; charset=binary") still accepted
+        $spaced = $service->downloadWahaInboundMedia('http://waha.internal:3000/api/files/pic.png', 'image/png ; charset=binary');
+        $this->assertNotNull($spaced['asset']);
+
+        // Oversized Content-Length header short-circuits cleanly to placeholder
+        Http::fake([
+            'http://waha.internal:3000/api/files/big.pdf' => Http::response('%PDF-1.4', 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Length' => (string) (10 * 1024 * 1024),
+            ]),
+        ]);
+        $big = $service->downloadWahaInboundMedia('http://waha.internal:3000/api/files/big.pdf', 'application/pdf');
+        $this->assertNull($big['asset']);
+        $this->assertSame('[Media: melebihi batas 5 MB tidak diunduh]', $big['placeholder']);
     }
 }

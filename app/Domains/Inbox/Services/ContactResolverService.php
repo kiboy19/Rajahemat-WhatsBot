@@ -6,6 +6,7 @@ use App\Domains\Waha\Contracts\WahaGatewayInterface;
 use App\Domains\Waha\Data\NormalizedWahaEvent;
 use App\Models\Contact;
 use App\Models\WhatsappAccount;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Throwable;
 
 class ContactResolverService
@@ -81,14 +82,26 @@ class ContactResolverService
             }
         }
 
-        return Contact::create([
-            'whatsapp_account_id' => $account->id,
-            'external_chat_id' => $chatId,
-            'external_lid' => $event->externalLid,
-            'phone_e164' => $resolvedPhone,
-            'identity_needs_review' => $needsReview,
-            'tags' => [],
-            'last_inbound_at' => $event->fromMe ? null : $event->providerTimestampUtc,
-        ]);
+        try {
+            return Contact::create([
+                'whatsapp_account_id' => $account->id,
+                'external_chat_id' => $chatId,
+                'external_lid' => $event->externalLid,
+                'phone_e164' => $resolvedPhone,
+                'identity_needs_review' => $needsReview,
+                'tags' => [],
+                'last_inbound_at' => $event->fromMe ? null : $event->providerTimestampUtc,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            return Contact::query()
+                ->where('whatsapp_account_id', $account->id)
+                ->where(function ($query) use ($chatId, $resolvedPhone): void {
+                    $query->where('external_chat_id', $chatId);
+                    if ($resolvedPhone !== null) {
+                        $query->orWhere('phone_e164', $resolvedPhone);
+                    }
+                })
+                ->firstOrFail();
+        }
     }
 }

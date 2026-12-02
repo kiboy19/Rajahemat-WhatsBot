@@ -198,7 +198,11 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
                             )}
                             <button
                                 type="button"
-                                onClick={() => router.post(`/accounts/${account.id}/logout`)}
+                                onClick={() => {
+                                    if (window.confirm(`Putuskan sesi WhatsApp untuk "${account.label}"?`)) {
+                                        router.post(`/accounts/${account.id}/logout`);
+                                    }
+                                }}
                                 className="px-3 py-1.5 rounded-lg border border-rose-200 text-rose-700 text-xs font-medium hover:bg-rose-50"
                             >
                                 Putuskan Sesi

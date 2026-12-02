@@ -161,8 +161,10 @@ class InboundEventHandler
 
             $mediaAssetId = null;
             $mediaPlaceholder = null;
-            if ($event->hasMedia && ! $event->fromMe) {
-                if ($event->mediaUrl !== null) {
+            if ($event->hasMedia) {
+                if ($event->fromMe) {
+                    $mediaPlaceholder = '[Media terkirim dari HP tertaut]';
+                } elseif ($event->mediaUrl !== null) {
                     $downloaded = $this->mediaService->downloadWahaInboundMedia($event->mediaUrl, $event->mediaMimeType);
                     $mediaAssetId = $downloaded['asset']?->id;
                     $mediaPlaceholder = $downloaded['placeholder'];

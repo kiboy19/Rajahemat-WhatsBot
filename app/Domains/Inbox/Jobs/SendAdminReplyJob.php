@@ -14,6 +14,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class SendAdminReplyJob implements ShouldQueue
 {
@@ -123,5 +124,18 @@ class SendAdminReplyJob implements ShouldQueue
                 ]);
             });
         });
+    }
+
+    public function failed(Throwable $exception): void
+    {
+        // Only mark pending messages as failed; never overwrite needs_review or submitted.
+        Message::query()
+            ->whereKey($this->messageId)
+            ->where('delivery_status', Message::STATUS_PENDING)
+            ->update([
+                'delivery_status' => Message::STATUS_FAILED,
+                'error_code' => 'WORKER_EXCEPTION',
+                'error_message' => mb_substr($exception->getMessage(), 0, 500),
+            ]);
     }
 }
