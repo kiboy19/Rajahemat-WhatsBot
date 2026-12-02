@@ -82,5 +82,34 @@ class InertiaPagesRenderTest extends TestCase
 
         $this->actingAs($admin)->get('/accounts')->assertStatus(403);
         $this->actingAs($admin)->get('/users')->assertStatus(403);
+        $this->actingAs($admin)->get("/accounts/{$accountA->id}/bot-config")->assertStatus(403);
+        $this->actingAs($admin)->get("/accounts/{$accountA->id}/catalog")->assertStatus(403);
+    }
+
+    public function test_owner_renders_bot_config_and_catalog_inertia_pages(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+
+        $this->actingAs($owner)
+            ->get("/accounts/{$account->id}/bot-config")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('BotConfig/Edit')
+                ->where('account.id', $account->id)
+                ->has('shifts')
+                ->has('holidays')
+                ->has('menus')
+                ->has('keywords')
+            );
+
+        $this->actingAs($owner)
+            ->get("/accounts/{$account->id}/catalog")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Catalog/Index')
+                ->where('account.id', $account->id)
+                ->has('items')
+            );
     }
 }
