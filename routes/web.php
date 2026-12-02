@@ -1,5 +1,7 @@
 <?php
 
+use App\Domains\Automation\Http\Controllers\BotConfigController;
+use App\Domains\Catalog\Http\Controllers\CatalogController;
 use App\Domains\Inbox\Http\Controllers\InboxController;
 use App\Domains\Media\Http\Controllers\MediaController;
 use App\Domains\Waha\Http\Controllers\WhatsappAccountController;
@@ -36,6 +38,24 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/accounts/{account}/verify', [WhatsappAccountController::class, 'verify'])->name('accounts.verify');
     Route::post('/accounts/{account}/logout', [WhatsappAccountController::class, 'logout'])->name('accounts.logout');
     Route::put('/accounts/{account}/admins', [WhatsappAccountController::class, 'syncAdmins'])->name('accounts.admins.sync');
+
+    Route::prefix('/accounts/{account}')->scopeBindings()->group(function (): void {
+        Route::get('/bot-config', [BotConfigController::class, 'edit'])->name('bot-config.edit');
+        Route::put('/bot-config/schedule', [BotConfigController::class, 'updateSchedule'])->name('bot-config.schedule.update');
+        Route::post('/bot-config/holidays', [BotConfigController::class, 'storeHoliday'])->name('bot-config.holidays.store');
+        Route::delete('/bot-config/holidays/{holiday}', [BotConfigController::class, 'destroyHoliday'])->name('bot-config.holidays.destroy');
+        Route::post('/bot-config/menus', [BotConfigController::class, 'storeMenu'])->name('bot-config.menus.store');
+        Route::patch('/bot-config/menus/{menuNode}', [BotConfigController::class, 'updateMenu'])->name('bot-config.menus.update');
+        Route::delete('/bot-config/menus/{menuNode}', [BotConfigController::class, 'destroyMenu'])->name('bot-config.menus.destroy');
+        Route::post('/bot-config/keywords', [BotConfigController::class, 'storeKeyword'])->name('bot-config.keywords.store');
+        Route::delete('/bot-config/keywords/{keywordRule}', [BotConfigController::class, 'destroyKeyword'])->name('bot-config.keywords.destroy');
+        Route::post('/bot-config/publish', [BotConfigController::class, 'publish'])->name('bot-config.publish');
+
+        Route::get('/catalog', [CatalogController::class, 'index'])->name('catalog.index');
+        Route::post('/catalog', [CatalogController::class, 'store'])->name('catalog.store');
+        Route::patch('/catalog/{catalogItem}', [CatalogController::class, 'update'])->name('catalog.update');
+        Route::delete('/catalog/{catalogItem}', [CatalogController::class, 'destroy'])->name('catalog.destroy');
+    });
 
     Route::get('/inbox', [InboxController::class, 'index'])->name('inbox.index');
     Route::get('/inbox/{conversation}', [InboxController::class, 'index'])->name('inbox.show');

@@ -1,0 +1,165 @@
+<?php
+
+namespace Tests\Feature\Domains\Automation;
+
+use App\Models\CatalogItem;
+use App\Models\KeywordRule;
+use App\Models\MenuNode;
+use App\Models\User;
+use App\Models\WhatsappAccount;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class BotConfigAndCatalogHttpTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_owner_can_manage_draft_schedule_holiday_menu_keyword_and_publish_snapshot(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+
+        // Save schedule + templates
+        $this->actingAs($owner)
+            ->put("/accounts/{$account->id}/bot-config/schedule", [
+                'closed_message_template' => 'Tutup sementara ya kak.',
+                'fallback_message_template' => 'Ketik MENU ya.',
+                'admin_handoff_message' => 'Menghubungkan ke Admin...',
+                'shifts' => [
+                    ['day_of_week' => 1, 'start_time' => '09:00:00', 'end_time' => '17:00:00', 'is_active' => true],
+                ],
+            ])
+            ->assertRedirect();
+
+        // Add holiday
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/bot-config/holidays", [
+                'holiday_date' => '2026-12-25',
+                'name' => 'Libur Natal',
+                'custom_message' => 'Kami libur Natal.',
+                'reopen_date' => '2026-12-26',
+                'reopen_note' => 'Buka jam 09.00 WIB',
+            ])
+            ->assertRedirect();
+
+        // Add root menu + child menu
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/bot-config/menus", [
+                'title' => 'Menu Utama',
+                'body_template' => 'Selamat datang di Rajahemat!',
+                'action_type' => MenuNode::ACTION_SUBMENU,
+                'is_root' => true,
+            ])
+            ->assertRedirect();
+
+        $root = MenuNode::where('whatsapp_account_id', $account->id)->where('is_root', true)->firstOrFail();
+
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/bot-config/menus", [
+                'parent_id' => $root->id,
+                'option_key' => '1',
+                'title' => 'Cara Pemesanan',
+                'body_template' => 'Pesan langsung via admin kami.',
+                'action_type' => MenuNode::ACTION_STATIC_REPLY,
+                'is_root' => false,
+            ])
+            ->assertRedirect();
+
+        // Add keyword
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/bot-config/keywords", [
+                'keyword' => '  Cara   Order ',
+                'match_type' => KeywordRule::MATCH_EXACT,
+                'priority' => 10,
+                'action_type' => KeywordRule::ACTION_STATIC_REPLY,
+                'response_text' => 'Silakan pilih paket.',
+            ])
+            ->assertRedirect();
+
+        $this->assertTrue(KeywordRule::where('normalized_keyword', 'cara order')->exists());
+
+        // Publish snapshot
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/bot-config/publish")
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $account->refresh();
+        $this->assertNotNull($account->active_config_snapshot_id);
+        $this->assertSame(1, $account->activeConfigSnapshot->version);
+    }
+
+    public function test_owner_can_crud_live_catalog_items_and_rejects_unsafe_javascript_url(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+
+        // Unsafe javascript: URL must be rejected
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/catalog", [
+                'category' => 'Promo',
+                'name' => 'Bad Link',
+                'short_description' => 'XSS attempt',
+                'product_url' => 'javascript:alert(1)',
+            ])
+            ->assertSessionHasErrors('product_url');
+
+        // Valid HTTPS URL succeeds
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/catalog", [
+                'category' => 'Paket Hemat',
+                'name' => 'Paket Super',
+                'short_description' => 'Hemat besar',
+                'product_url' => 'https://rajahemat.id/super',
+            ])
+            ->assertRedirect();
+
+        $item = CatalogItem::firstOrFail();
+        $this->assertTrue($item->is_active);
+
+        $this->actingAs($owner)
+            ->patch("/accounts/{$account->id}/catalog/{$item->id}", [
+                'is_active' => false,
+            ])
+            ->assertRedirect();
+
+        $this->assertFalse($item->fresh()->is_active);
+
+        $this->actingAs($owner)
+            ->delete("/accounts/{$account->id}/catalog/{$item->id}")
+            ->assertRedirect();
+
+        $this->assertSame(0, CatalogItem::count());
+    }
+
+    public function test_admin_receives_403_and_cross_account_scoped_bindings_return_404(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $admin = User::factory()->admin()->create();
+
+        $accountA = WhatsappAccount::create(['label' => 'CS A', 'waha_session_name' => 'cs_a']);
+        $accountB = WhatsappAccount::create(['label' => 'CS B', 'waha_session_name' => 'cs_b']);
+        $admin->assignedWhatsappAccounts()->attach($accountA->id);
+
+        $itemB = CatalogItem::create([
+            'whatsapp_account_id' => $accountB->id,
+            'category' => 'Promo',
+            'name' => 'Item B',
+            'short_description' => 'Milik B',
+        ]);
+
+        // Admin blocked 403 on all config & catalog routes
+        $this->actingAs($admin)->post("/accounts/{$accountA->id}/bot-config/publish")->assertStatus(403);
+        $this->actingAs($admin)->post("/accounts/{$accountA->id}/catalog", [
+            'category' => 'A',
+            'name' => 'X',
+            'short_description' => 'Y',
+        ])->assertStatus(403);
+
+        // Cross-account IDOR attempt (accountA URL with accountB item) -> 404 via scopeBindings
+        $this->actingAs($owner)
+            ->delete("/accounts/{$accountA->id}/catalog/{$itemB->id}")
+            ->assertStatus(404);
+        $this->assertDatabaseHas('catalog_items', ['id' => $itemB->id]);
+    }
+}
