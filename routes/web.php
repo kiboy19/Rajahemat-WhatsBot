@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Media\Http\Controllers\MediaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\UserManagementController;
 use Illuminate\Support\Facades\Route;
@@ -20,4 +21,6 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/users', [UserManagementController::class, 'store'])->name('users.store');
     Route::patch('/users/{user}', [UserManagementController::class, 'update'])->name('users.update');
     Route::put('/users/{user}/accounts', [UserManagementController::class, 'syncAccounts'])->name('users.accounts.sync');
+
+    Route::get('/media/{mediaAsset}', [MediaController::class, 'show'])->name('media.show');
 });
