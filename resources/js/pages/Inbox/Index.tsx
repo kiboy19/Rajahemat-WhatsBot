@@ -1,5 +1,5 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { AppLayout } from '../../layouts/AppLayout';
 import { useInboxPolling } from '../../hooks/useInboxPolling';
 import {
@@ -7,6 +7,7 @@ import {
     type ChatMessageItem,
     type ConversationSummary,
     type SelectedConversation,
+    type SharedProps,
     type WhatsappAccountItem,
 } from '../../types';
 
@@ -48,6 +49,7 @@ export default function InboxIndex({
     messages,
     filters,
 }: InboxPageProps) {
+    const { errors: pageErrors } = usePage<SharedProps>().props;
     const [searchText, setSearchText] = useState(filters.search);
     const [replyBody, setReplyBody] = useState('');
     const [selectedImage, setSelectedImage] = useState<File | null>(null);
@@ -55,8 +57,48 @@ export default function InboxIndex({
     const [uploadError, setUploadError] = useState<string | null>(null);
     const [sending, setSending] = useState(false);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
+    const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
     useInboxPolling(['conversations', 'selectedConversation', 'messages'], 4000, sending);
+
+    // Prevent draft text/image leaking across conversations when operator switches chats
+    useEffect(() => {
+        setReplyBody('');
+        setSelectedImage(null);
+        setImagePreviewUrl((prev) => {
+            if (prev) {
+                URL.revokeObjectURL(prev);
+            }
+            return null;
+        });
+        setUploadError(null);
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+    }, [selectedConversation?.id]);
+
+    useEffect(() => {
+        setSearchText(filters.search);
+    }, [filters.search]);
+
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+    }, [selectedConversation?.id, messages.length]);
+
+    const buildConversationHref = (conversationId: number): string => {
+        const params = new URLSearchParams();
+        if (filters.account_id) {
+            params.set('account_id', String(filters.account_id));
+        }
+        if (filters.mode) {
+            params.set('mode', filters.mode);
+        }
+        if (filters.search) {
+            params.set('search', filters.search);
+        }
+        const qs = params.toString();
+        return qs ? `/inbox/${conversationId}?${qs}` : `/inbox/${conversationId}`;
+    };
 
     const applyFilter = (next: Partial<typeof filters>) => {
         const merged = { ...filters, ...next };
@@ -200,7 +242,7 @@ export default function InboxIndex({
                                 return (
                                     <Link
                                         key={conv.id}
-                                        href={`/inbox/${conv.id}`}
+                                        href={buildConversationHref(conv.id)}
                                         preserveState
                                         className={`block p-3 hover:bg-slate-50 transition-colors ${
                                             isSelected ? 'bg-emerald-50/70 border-l-4 border-l-emerald-600' : ''
@@ -348,6 +390,7 @@ export default function InboxIndex({
                                         </div>
                                     );
                                 })}
+                                <div ref={messagesEndRef} />
                             </div>
 
                             <form onSubmit={submitReply} className="p-3 bg-white border-t border-slate-200 shrink-0 space-y-2">
@@ -382,7 +425,14 @@ export default function InboxIndex({
                                     </div>
                                 )}
 
-                                {uploadError && <p className="text-xs text-rose-600">{uploadError}</p>}
+                                {(uploadError || pageErrors.body || pageErrors.image || pageErrors.session) && (
+                                    <div className="rounded-lg bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs text-rose-700 space-y-0.5">
+                                        {uploadError && <p>{uploadError}</p>}
+                                        {pageErrors.session && <p>{pageErrors.session}</p>}
+                                        {pageErrors.body && <p>{pageErrors.body}</p>}
+                                        {pageErrors.image && <p>{pageErrors.image}</p>}
+                                    </div>
+                                )}
 
                                 <div className="flex items-end gap-2">
                                     <input

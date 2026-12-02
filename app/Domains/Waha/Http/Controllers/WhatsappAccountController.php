@@ -116,6 +116,19 @@ class WhatsappAccountController extends Controller
         return back()->with('success', 'Identitas nomor terverifikasi dan pengiriman aktif.');
     }
 
+    public function start(Request $request, WhatsappAccount $account): RedirectResponse
+    {
+        Gate::authorize('manage', $account);
+
+        try {
+            $this->sessionService->reconnectSession($request->user(), $account, $request->ip());
+        } catch (Throwable) {
+            return back()->with('error', 'Gagal memulai ulang sesi WAHA.');
+        }
+
+        return back()->with('success', 'Sesi WAHA dimulai ulang. Pindai QR lalu konfirmasi identitas nomor.');
+    }
+
     public function logout(Request $request, WhatsappAccount $account): RedirectResponse
     {
         Gate::authorize('manage', $account);

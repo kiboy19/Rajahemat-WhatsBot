@@ -164,6 +164,15 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
                         </dl>
 
                         <div className="flex flex-wrap gap-2">
+                            {['disconnected', 'failed', 'identity_mismatch'].includes(account.connection_status) && (
+                                <button
+                                    type="button"
+                                    onClick={() => router.post(`/accounts/${account.id}/start`)}
+                                    className="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-medium hover:bg-sky-700"
+                                >
+                                    Sambung Ulang / Mulai Sesi
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => openQr(account)}

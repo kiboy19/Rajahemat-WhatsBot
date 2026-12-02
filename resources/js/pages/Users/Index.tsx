@@ -1,6 +1,7 @@
 import type { FormEvent } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { AppLayout } from '../../layouts/AppLayout';
+import type { SharedProps } from '../../types';
 
 interface ManagedUser {
     id: number;
@@ -23,6 +24,7 @@ interface UsersPageProps {
 }
 
 export default function UsersIndex({ users, accounts }: UsersPageProps) {
+    const { errors: pageErrors } = usePage<SharedProps>().props;
     const form = useForm({
         name: '',
         email: '',
@@ -103,6 +105,15 @@ export default function UsersIndex({ users, accounts }: UsersPageProps) {
                         Simpan Pengguna
                     </button>
                 </form>
+                {(form.errors.name || form.errors.email || form.errors.password || form.errors.role || pageErrors.is_active) && (
+                    <div className="mt-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700 space-y-0.5">
+                        {form.errors.name && <p>{form.errors.name}</p>}
+                        {form.errors.email && <p>{form.errors.email}</p>}
+                        {form.errors.password && <p>{form.errors.password}</p>}
+                        {form.errors.role && <p>{form.errors.role}</p>}
+                        {pageErrors.is_active && <p>{pageErrors.is_active}</p>}
+                    </div>
+                )}
             </section>
 
             <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">

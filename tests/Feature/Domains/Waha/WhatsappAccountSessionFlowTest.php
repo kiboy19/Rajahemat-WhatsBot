@@ -189,5 +189,80 @@ class WhatsappAccountSessionFlowTest extends TestCase
         $this->actingAs($admin)->getJson("/accounts/{$account->id}/qr")->assertStatus(403);
         $this->actingAs($admin)->post("/accounts/{$account->id}/verify")->assertStatus(403);
         $this->actingAs($admin)->post("/accounts/{$account->id}/logout")->assertStatus(403);
+        $this->actingAs($admin)->post("/accounts/{$account->id}/start")->assertStatus(403);
+    }
+
+    public function test_confirm_and_activate_syncs_live_waha_and_rejects_stale_restored_db_working_status(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create([
+            'label' => 'Restored CS 1',
+            'waha_session_name' => 'restored_cs_1',
+            'expected_phone_e164' => '+628110001',
+            'connected_phone_e164' => '+628110001',
+            'connection_status' => WhatsappAccount::STATUS_WORKING,
+            'requires_manual_verification' => true,
+        ]);
+
+        // Live WAHA reports disconnected (stale DB must NOT allow verification!)
+        $this->app->instance(WahaGatewayInterface::class, new class implements WahaGatewayInterface
+        {
+            public function createAndStartSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'scan_qr');
+            }
+
+            public function getSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'disconnected');
+            }
+
+            public function stopSession(string $sessionName): void {}
+
+            public function logoutSession(string $sessionName): void {}
+
+            public function getQrCode(string $sessionName): WahaQrCode
+            {
+                return new WahaQrCode('image/png', '');
+            }
+
+            public function sendText(string $sessionName, string $chatId, string $text): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function sendImage(string $sessionName, string $chatId, string $mimeType, string $base64Data, ?string $caption = null, ?string $filename = null): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function resolveLid(string $sessionName, string $lid): ?\App\Domains\Waha\Data\WahaResolvedContact
+            {
+                return null;
+            }
+
+            public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 10): array
+            {
+                return [];
+            }
+        });
+
+        $this->actingAs($owner)
+            ->postJson("/accounts/{$account->id}/verify")
+            ->assertStatus(422);
+
+        $account->refresh();
+        $this->assertSame(WhatsappAccount::STATUS_DISCONNECTED, $account->connection_status);
+        $this->assertTrue($account->requires_manual_verification);
+
+        // Owner can reconnect disconnected session back to scan_qr while keeping verification lock
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/start")
+            ->assertRedirect();
+
+        $account->refresh();
+        $this->assertSame(WhatsappAccount::STATUS_SCAN_QR, $account->connection_status);
+        $this->assertTrue($account->requires_manual_verification);
+        $this->assertTrue(AuditLog::where('action', 'session.reconnected')->exists());
     }
 }

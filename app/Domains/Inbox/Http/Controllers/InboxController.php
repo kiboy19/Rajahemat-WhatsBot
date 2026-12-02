@@ -61,15 +61,17 @@ class InboxController extends Controller
         }
 
         if ($search !== '') {
-            $conversationsQuery->whereHas('contact', function ($q) use ($search): void {
-                $q->where('display_name', 'like', "%{$search}%")
-                    ->orWhere('phone_e164', 'like', "%{$search}%")
-                    ->orWhere('external_chat_id', 'like', "%{$search}%");
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($search));
+            $pattern = "%{$escaped}%";
+            $conversationsQuery->whereHas('contact', function ($q) use ($pattern): void {
+                $q->whereRaw('LOWER(COALESCE(display_name, \'\')) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(COALESCE(phone_e164, \'\')) LIKE ?', [$pattern])
+                    ->orWhereRaw('LOWER(COALESCE(external_chat_id, \'\')) LIKE ?', [$pattern]);
             });
         }
 
         $conversations = $conversationsQuery
-            ->orderByDesc('last_message_at')
+            ->orderByRaw('CASE WHEN last_message_at IS NULL THEN 1 ELSE 0 END, last_message_at DESC')
             ->limit(100)
             ->get()
             ->map(fn (Conversation $c): array => [
@@ -126,10 +128,12 @@ class InboxController extends Controller
             $messages = Message::query()
                 ->with(['senderUser:id,name', 'mediaAsset:id,mime_type,original_filename,size_bytes'])
                 ->where('conversation_id', $conversation->id)
-                ->orderBy('provider_timestamp')
-                ->orderBy('id')
+                ->orderByDesc('provider_timestamp')
+                ->orderByDesc('id')
                 ->limit(200)
                 ->get()
+                ->reverse()
+                ->values()
                 ->map(fn (Message $m): array => [
                     'id' => $m->id,
                     'direction' => $m->direction,

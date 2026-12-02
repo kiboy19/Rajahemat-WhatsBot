@@ -10,8 +10,8 @@ use App\Models\Message;
 use App\Models\WebhookEvent;
 use App\Models\WhatsappAccount;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Throwable;
 
 class InboundEventHandler
 {
@@ -64,14 +64,8 @@ class InboundEventHandler
         NormalizedWahaEvent $event,
     ): string {
         if ($event->sessionStatus === WhatsappAccount::STATUS_WORKING) {
-            try {
-                $this->sessionService->syncSessionStatus($account);
-            } catch (Throwable) {
-                $account->update([
-                    'connection_status' => WhatsappAccount::STATUS_WORKING,
-                    'last_seen_at' => now('UTC'),
-                ]);
-            }
+            // Always verify connected phone identity live; never blindly trust webhook WORKING on error.
+            $this->sessionService->syncSessionStatus($account);
         } elseif ($event->sessionStatus !== null) {
             // Never clear requires_manual_verification via webhook status updates.
             $account->update([
@@ -92,31 +86,43 @@ class InboundEventHandler
             return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_IGNORED);
         }
 
-        $message = Message::query()
-            ->where('whatsapp_account_id', $account->id)
-            ->where('provider_message_id', $event->providerMessageId)
-            ->first();
+        $matched = DB::transaction(function () use ($account, $event): bool {
+            $message = Message::query()
+                ->where('whatsapp_account_id', $account->id)
+                ->where('provider_message_id', $event->providerMessageId)
+                ->lockForUpdate()
+                ->first();
 
-        if ($message === null) {
-            return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_DEFERRED_ACK);
-        }
-
-        $newStatus = $this->mapAckToStatus($event->ackLevel);
-        if ($newStatus === Message::STATUS_FAILED) {
-            $message->update([
-                'delivery_status' => Message::STATUS_FAILED,
-                'ack_level' => $event->ackLevel,
-            ]);
-        } elseif ($newStatus !== null) {
-            $currentRank = self::ACK_RANK[$message->delivery_status] ?? -1;
-            $incomingRank = self::ACK_RANK[$newStatus] ?? -1;
-
-            if ($incomingRank > $currentRank) {
-                $message->update([
-                    'delivery_status' => $newStatus,
-                    'ack_level' => $event->ackLevel,
-                ]);
+            if ($message === null) {
+                return false;
             }
+
+            $newStatus = $this->mapAckToStatus($event->ackLevel);
+            if ($newStatus === Message::STATUS_FAILED) {
+                // Never overwrite already delivered/read messages with a late error ACK.
+                if (! in_array($message->delivery_status, [Message::STATUS_DELIVERED, Message::STATUS_READ], true)) {
+                    $message->update([
+                        'delivery_status' => Message::STATUS_FAILED,
+                        'ack_level' => $event->ackLevel,
+                    ]);
+                }
+            } elseif ($newStatus !== null) {
+                $currentRank = self::ACK_RANK[$message->delivery_status] ?? -1;
+                $incomingRank = self::ACK_RANK[$newStatus] ?? -1;
+
+                if ($incomingRank > $currentRank) {
+                    $message->update([
+                        'delivery_status' => $newStatus,
+                        'ack_level' => $event->ackLevel,
+                    ]);
+                }
+            }
+
+            return true;
+        });
+
+        if (! $matched) {
+            return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_DEFERRED_ACK);
         }
 
         return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_PROCESSED);
@@ -199,7 +205,8 @@ class InboundEventHandler
     private function mapAckToStatus(int $ackLevel): ?string
     {
         return match (true) {
-            $ackLevel <= 0 => Message::STATUS_FAILED,
+            $ackLevel < 0 => Message::STATUS_FAILED,
+            $ackLevel === 0 => Message::STATUS_PENDING,
             $ackLevel === 1 => Message::STATUS_SERVER_ACK,
             $ackLevel === 2 => Message::STATUS_DELIVERED,
             $ackLevel >= 3 => Message::STATUS_READ,

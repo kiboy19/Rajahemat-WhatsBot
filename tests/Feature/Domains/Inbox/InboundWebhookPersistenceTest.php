@@ -349,6 +349,122 @@ class InboundWebhookPersistenceTest extends TestCase
         $this->assertTrue($account->requires_manual_verification);
     }
 
+    public function test_ack_zero_pending_never_marks_message_failed_and_only_negative_ack_marks_failed(): void
+    {
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'rajahemat_cs_1']);
+        $contact = Contact::create(['whatsapp_account_id' => $account->id, 'external_chat_id' => '628111@c.us', 'phone_e164' => '+628111']);
+        $conv = Conversation::create(['whatsapp_account_id' => $account->id, 'contact_id' => $contact->id]);
+        $msg = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_OUTBOUND,
+            'sender_type' => Message::SENDER_ADMIN,
+            'body' => 'Halo',
+            'provider_message_id' => 'ack_zero_test',
+            'delivery_status' => Message::STATUS_SUBMITTED,
+            'provider_timestamp' => now('UTC'),
+        ]);
+
+        $handler = app(\App\Domains\Inbox\Services\InboundEventHandler::class);
+
+        // WAHA ack = 0 means PENDING, must NOT mark message as failed
+        $whZero = WebhookEvent::create([
+            'whatsapp_account_id' => $account->id,
+            'waha_session_name' => 'rajahemat_cs_1',
+            'event_type' => 'message.ack',
+            'dedup_key' => hash('sha256', 'ack_zero'),
+            'processing_status' => WebhookEvent::STATUS_RECEIVED,
+            'received_at' => now('UTC'),
+        ]);
+        $zeroEvent = new NormalizedWahaEvent('message.ack', 'rajahemat_cs_1', $whZero->dedup_key, 'ack_zero_test', '628111@c.us', null, '+628111', true, null, false, null, null, 0, null, CarbonImmutable::now('UTC'), false, null);
+        $handler->handle($whZero->id, $zeroEvent);
+        $this->assertSame(Message::STATUS_SUBMITTED, $msg->fresh()->delivery_status);
+
+        // WAHA ack = -1 means ERROR -> marks submitted message failed
+        $whNeg = WebhookEvent::create([
+            'whatsapp_account_id' => $account->id,
+            'waha_session_name' => 'rajahemat_cs_1',
+            'event_type' => 'message.ack',
+            'dedup_key' => hash('sha256', 'ack_neg'),
+            'processing_status' => WebhookEvent::STATUS_RECEIVED,
+            'received_at' => now('UTC'),
+        ]);
+        $negEvent = new NormalizedWahaEvent('message.ack', 'rajahemat_cs_1', $whNeg->dedup_key, 'ack_zero_test', '628111@c.us', null, '+628111', true, null, false, null, null, -1, null, CarbonImmutable::now('UTC'), false, null);
+        $handler->handle($whNeg->id, $negEvent);
+        $this->assertSame(Message::STATUS_FAILED, $msg->fresh()->delivery_status);
+    }
+
+    public function test_session_status_working_webhook_does_not_force_working_when_waha_sync_throws(): void
+    {
+        $account = WhatsappAccount::create([
+            'label' => 'CS 1',
+            'waha_session_name' => 'rajahemat_cs_1',
+            'expected_phone_e164' => '+628110001',
+            'requires_manual_verification' => false,
+            'connection_status' => WhatsappAccount::STATUS_SCAN_QR,
+        ]);
+
+        $this->app->instance(WahaGatewayInterface::class, new class implements WahaGatewayInterface
+        {
+            public function createAndStartSession(string $sessionName): WahaSessionInfo
+            {
+                throw new \RuntimeException('WAHA unreachable');
+            }
+
+            public function getSession(string $sessionName): WahaSessionInfo
+            {
+                throw new \RuntimeException('WAHA timeout');
+            }
+
+            public function stopSession(string $sessionName): void {}
+
+            public function logoutSession(string $sessionName): void {}
+
+            public function getQrCode(string $sessionName): WahaQrCode
+            {
+                return new WahaQrCode('image/png', '');
+            }
+
+            public function sendText(string $sessionName, string $chatId, string $text): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function sendImage(string $sessionName, string $chatId, string $mimeType, string $base64Data, ?string $caption = null, ?string $filename = null): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function resolveLid(string $sessionName, string $lid): ?WahaResolvedContact
+            {
+                return null;
+            }
+
+            public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 10): array
+            {
+                return [];
+            }
+        });
+
+        $wh = WebhookEvent::create([
+            'whatsapp_account_id' => $account->id,
+            'waha_session_name' => 'rajahemat_cs_1',
+            'event_type' => 'session.status',
+            'dedup_key' => hash('sha256', 'st_working_fail'),
+            'processing_status' => WebhookEvent::STATUS_RECEIVED,
+            'received_at' => now('UTC'),
+        ]);
+        $statusEvent = new NormalizedWahaEvent('session.status', 'rajahemat_cs_1', $wh->dedup_key, null, null, null, null, false, null, false, null, null, null, 'working', CarbonImmutable::now('UTC'), false, null);
+
+        try {
+            app(\App\Domains\Inbox\Services\InboundEventHandler::class)->handle($wh->id, $statusEvent);
+        } catch (\Throwable) {
+            // Re-throwing for queue retry is expected.
+        }
+
+        $this->assertSame(WhatsappAccount::STATUS_SCAN_QR, $account->fresh()->connection_status);
+    }
+
     private function bindFakeGateway(?WahaResolvedContact $resolvedLid = null, string $sessionPhone = '+628110001'): void
     {
         $this->app->instance(WahaGatewayInterface::class, new class($resolvedLid, $sessionPhone) implements WahaGatewayInterface

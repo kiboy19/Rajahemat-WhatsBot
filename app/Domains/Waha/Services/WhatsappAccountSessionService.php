@@ -122,11 +122,22 @@ class WhatsappAccountSessionService
             return $account->refresh();
         }
 
+        // If WAHA reports WORKING without a verifiable phone when expected_phone_e164 is set, preserve manual lock.
+        $requiresVerification = $account->requires_manual_verification;
+        if (
+            $info->status === WhatsappAccount::STATUS_WORKING
+            && $account->expected_phone_e164 !== null
+            && $info->connectedPhoneE164 === null
+        ) {
+            $requiresVerification = true;
+        }
+
         // Crucially NEVER clear requires_manual_verification automatically during sync.
         $account->update([
             'connection_status' => $info->status,
             'connected_wa_id' => $info->connectedWaId,
             'connected_phone_e164' => $info->connectedPhoneE164,
+            'requires_manual_verification' => $requiresVerification,
             'last_seen_at' => now('UTC'),
         ]);
 
@@ -135,6 +146,15 @@ class WhatsappAccountSessionService
 
     public function confirmAndActivate(User $actor, WhatsappAccount $account, ?string $ipAddress = null): WhatsappAccount
     {
+        // Always sync live status from WAHA first so stale post-restore DB rows cannot bypass verification.
+        try {
+            $account = $this->syncSessionStatus($account, $actor, $ipAddress);
+        } catch (Throwable) {
+            throw ValidationException::withMessages([
+                'session' => 'Gagal memverifikasi status sesi secara langsung ke WAHA.',
+            ]);
+        }
+
         if ($account->connection_status !== WhatsappAccount::STATUS_WORKING || $account->connected_phone_e164 === null) {
             throw ValidationException::withMessages([
                 'session' => 'Sesi harus berstatus WORKING dengan nomor WhatsApp terdeteksi sebelum diaktifkan.',
@@ -163,6 +183,35 @@ class WhatsappAccountSessionService
             'subject_id' => $account->id,
             'metadata' => [
                 'verified_phone_e164' => $account->connected_phone_e164,
+            ],
+            'ip_address' => $ipAddress,
+            'created_at' => now('UTC'),
+        ]);
+
+        return $account->refresh();
+    }
+
+    public function reconnectSession(User $actor, WhatsappAccount $account, ?string $ipAddress = null): WhatsappAccount
+    {
+        $info = $this->gateway->createAndStartSession($account->waha_session_name);
+
+        $account->update([
+            'connection_status' => $info->status,
+            'connected_wa_id' => $info->connectedWaId,
+            'connected_phone_e164' => $info->connectedPhoneE164,
+            'requires_manual_verification' => true,
+            'last_seen_at' => now('UTC'),
+        ]);
+
+        AuditLog::create([
+            'actor_user_id' => $actor->id,
+            'whatsapp_account_id' => $account->id,
+            'action' => 'session.reconnected',
+            'subject_type' => WhatsappAccount::class,
+            'subject_id' => $account->id,
+            'metadata' => [
+                'waha_session_name' => $account->waha_session_name,
+                'status' => $info->status,
             ],
             'ip_address' => $ipAddress,
             'created_at' => now('UTC'),

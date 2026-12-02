@@ -430,4 +430,46 @@ class AdminInboxReplyAndTakeoverTest extends TestCase
         (new SendAdminReplyJob($msg4xx->id))->handle($clientErrGateway, app(\App\Domains\Media\Services\PrivateMediaService::class));
         $this->assertSame(Message::STATUS_FAILED, $msg4xx->fresh()->delivery_status);
     }
+
+    public function test_inbox_returns_latest_200_messages_in_chronological_order_and_case_insensitive_search(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+        $contact = Contact::create([
+            'whatsapp_account_id' => $account->id,
+            'external_chat_id' => '62812@c.us',
+            'phone_e164' => '+62812',
+            'display_name' => 'Raja Hemat VIP',
+        ]);
+        $conv = Conversation::create([
+            'whatsapp_account_id' => $account->id,
+            'contact_id' => $contact->id,
+            'last_message_at' => now('UTC'),
+        ]);
+
+        $baseTime = now('UTC')->subMinutes(300);
+        for ($i = 1; $i <= 205; $i++) {
+            Message::create([
+                'conversation_id' => $conv->id,
+                'whatsapp_account_id' => $account->id,
+                'direction' => Message::DIRECTION_INBOUND,
+                'sender_type' => Message::SENDER_CUSTOMER,
+                'body' => "Pesan #{$i}",
+                'delivery_status' => Message::STATUS_DELIVERED,
+                'provider_timestamp' => $baseTime->copy()->addSeconds($i),
+                'created_at' => $baseTime->copy()->addSeconds($i),
+            ]);
+        }
+
+        $this->actingAs($owner)
+            ->get("/inbox/{$conv->id}?search=raja")
+            ->assertOk()
+            ->assertInertia(fn (\Inertia\Testing\AssertableInertia $page) => $page
+                ->component('Inbox/Index')
+                ->has('conversations', 1)
+                ->has('messages', 200)
+                ->where('messages.0.body', 'Pesan #6')
+                ->where('messages.199.body', 'Pesan #205')
+            );
+    }
 }
