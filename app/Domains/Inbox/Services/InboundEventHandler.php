@@ -1,0 +1,230 @@
+<?php
+
+namespace App\Domains\Inbox\Services;
+
+use App\Domains\Media\Services\PrivateMediaService;
+use App\Domains\Waha\Data\NormalizedWahaEvent;
+use App\Domains\Waha\Services\WhatsappAccountSessionService;
+use App\Models\Conversation;
+use App\Models\Message;
+use App\Models\WebhookEvent;
+use App\Models\WhatsappAccount;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class InboundEventHandler
+{
+    private const ACK_RANK = [
+        Message::STATUS_PENDING => 0,
+        Message::STATUS_SUBMITTED => 1,
+        Message::STATUS_SERVER_ACK => 2,
+        Message::STATUS_DELIVERED => 3,
+        Message::STATUS_READ => 4,
+    ];
+
+    public function __construct(
+        private readonly ContactResolverService $contactResolver,
+        private readonly PrivateMediaService $mediaService,
+        private readonly WhatsappAccountSessionService $sessionService,
+    ) {}
+
+    public function handle(int $webhookEventId, NormalizedWahaEvent $event): string
+    {
+        $account = WhatsappAccount::query()
+            ->where('waha_session_name', $event->sessionName)
+            ->first();
+
+        if ($account === null) {
+            return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_IGNORED);
+        }
+
+        if ($account->connection_status === WhatsappAccount::STATUS_IDENTITY_MISMATCH) {
+            return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_IGNORED_IDENTITY_MISMATCH);
+        }
+
+        if ($event->eventType === 'session.status') {
+            return $this->handleSessionStatus($webhookEventId, $account, $event);
+        }
+
+        if ($event->eventType === 'message.ack') {
+            return $this->handleMessageAck($webhookEventId, $account, $event);
+        }
+
+        if (in_array($event->eventType, ['message', 'message.any'], true) && $event->externalChatId !== null) {
+            return $this->handleMessage($webhookEventId, $account, $event);
+        }
+
+        return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_IGNORED);
+    }
+
+    private function handleSessionStatus(
+        int $webhookEventId,
+        WhatsappAccount $account,
+        NormalizedWahaEvent $event,
+    ): string {
+        if ($event->sessionStatus === WhatsappAccount::STATUS_WORKING) {
+            // Always verify connected phone identity live; never blindly trust webhook WORKING on error.
+            $this->sessionService->syncSessionStatus($account);
+        } elseif ($event->sessionStatus !== null) {
+            // Never clear requires_manual_verification via webhook status updates.
+            $account->update([
+                'connection_status' => $event->sessionStatus,
+                'last_seen_at' => now('UTC'),
+            ]);
+        }
+
+        return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_PROCESSED);
+    }
+
+    private function handleMessageAck(
+        int $webhookEventId,
+        WhatsappAccount $account,
+        NormalizedWahaEvent $event,
+    ): string {
+        if ($event->providerMessageId === null || $event->ackLevel === null) {
+            return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_IGNORED);
+        }
+
+        $matched = DB::transaction(function () use ($account, $event): bool {
+            $message = Message::query()
+                ->where('whatsapp_account_id', $account->id)
+                ->where('provider_message_id', $event->providerMessageId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($message === null) {
+                return false;
+            }
+
+            $newStatus = $this->mapAckToStatus($event->ackLevel);
+            if ($newStatus === Message::STATUS_FAILED) {
+                // Never overwrite already delivered/read messages with a late error ACK.
+                if (! in_array($message->delivery_status, [Message::STATUS_DELIVERED, Message::STATUS_READ], true)) {
+                    $message->update([
+                        'delivery_status' => Message::STATUS_FAILED,
+                        'ack_level' => $event->ackLevel,
+                    ]);
+                }
+            } elseif ($newStatus !== null) {
+                $currentRank = self::ACK_RANK[$message->delivery_status] ?? -1;
+                $incomingRank = self::ACK_RANK[$newStatus] ?? -1;
+
+                if ($incomingRank > $currentRank) {
+                    $message->update([
+                        'delivery_status' => $newStatus,
+                        'ack_level' => $event->ackLevel,
+                    ]);
+                }
+            }
+
+            return true;
+        });
+
+        if (! $matched) {
+            return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_DEFERRED_ACK);
+        }
+
+        return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_PROCESSED);
+    }
+
+    private function handleMessage(
+        int $webhookEventId,
+        WhatsappAccount $account,
+        NormalizedWahaEvent $event,
+    ): string {
+        $contact = $this->contactResolver->resolveForEvent($account, $event);
+
+        Cache::lock("lock:conv:{$account->id}:{$contact->id}", 30)->block(10, function () use ($account, $contact, $event): void {
+            if ($event->providerMessageId !== null) {
+                $existingMessage = Message::query()
+                    ->where('whatsapp_account_id', $account->id)
+                    ->where('provider_message_id', $event->providerMessageId)
+                    ->first();
+
+                if ($existingMessage !== null) {
+                    return;
+                }
+            }
+
+            $conversation = Conversation::firstOrCreate(
+                [
+                    'whatsapp_account_id' => $account->id,
+                    'contact_id' => $contact->id,
+                ],
+                [
+                    'mode' => Conversation::MODE_BOT,
+                    'mode_version' => 1,
+                    'unread_count' => 0,
+                ],
+            );
+
+            $mediaAssetId = null;
+            $mediaPlaceholder = null;
+            if ($event->hasMedia) {
+                if ($event->fromMe) {
+                    $mediaPlaceholder = '[Media terkirim dari HP tertaut]';
+                } elseif ($event->mediaUrl !== null) {
+                    $downloaded = $this->mediaService->downloadWahaInboundMedia($event->mediaUrl, $event->mediaMimeType);
+                    $mediaAssetId = $downloaded['asset']?->id;
+                    $mediaPlaceholder = $downloaded['placeholder'];
+                } else {
+                    $mimeLabel = $event->mediaMimeType ?? 'media';
+                    $mediaPlaceholder = "[Media: {$mimeLabel} tidak tersedia]";
+                }
+            }
+
+            Message::create([
+                'conversation_id' => $conversation->id,
+                'whatsapp_account_id' => $account->id,
+                'direction' => $event->fromMe ? Message::DIRECTION_OUTBOUND : Message::DIRECTION_INBOUND,
+                'sender_type' => $event->fromMe ? Message::SENDER_SYSTEM_EXTERNAL : Message::SENDER_CUSTOMER,
+                'body' => $event->body,
+                'media_asset_id' => $mediaAssetId,
+                'media_placeholder' => $mediaPlaceholder,
+                'provider_message_id' => $event->providerMessageId,
+                'delivery_status' => $event->fromMe ? Message::STATUS_SUBMITTED : Message::STATUS_DELIVERED,
+                'provider_timestamp' => $event->providerTimestampUtc,
+                'created_at' => now('UTC'),
+            ]);
+
+            $previewSource = $event->body ?: ($mediaAssetId !== null ? '[Gambar/Lampiran]' : ($mediaPlaceholder ?? '[Pesan]'));
+            $conversationUpdate = [
+                'last_message_at' => $event->providerTimestampUtc,
+                'last_message_preview' => Str::limit(trim($previewSource), 240),
+            ];
+
+            if (! $event->fromMe) {
+                $conversationUpdate['unread_count'] = $conversation->unread_count + 1;
+            }
+
+            $conversation->update($conversationUpdate);
+        });
+
+        return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_PROCESSED);
+    }
+
+    private function mapAckToStatus(int $ackLevel): ?string
+    {
+        return match (true) {
+            $ackLevel < 0 => Message::STATUS_FAILED,
+            $ackLevel === 0 => Message::STATUS_PENDING,
+            $ackLevel === 1 => Message::STATUS_SERVER_ACK,
+            $ackLevel === 2 => Message::STATUS_DELIVERED,
+            $ackLevel >= 3 => Message::STATUS_READ,
+            default => null,
+        };
+    }
+
+    private function markWebhook(int $webhookEventId, string $status): string
+    {
+        WebhookEvent::query()
+            ->whereKey($webhookEventId)
+            ->update([
+                'processing_status' => $status,
+                'processed_at' => $status === WebhookEvent::STATUS_DEFERRED_ACK ? null : now('UTC'),
+            ]);
+
+        return $status;
+    }
+}

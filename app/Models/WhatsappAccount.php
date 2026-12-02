@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class WhatsappAccount extends Model
@@ -54,5 +55,27 @@ class WhatsappAccount extends Model
     public function auditLogs(): HasMany
     {
         return $this->hasMany(AuditLog::class);
+    }
+
+    public function assignedAdmins(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'whatsapp_account_user')
+            ->withPivot('created_at');
+    }
+
+    public function contacts(): HasMany
+    {
+        return $this->hasMany(Contact::class);
+    }
+
+    public function conversations(): HasMany
+    {
+        return $this->hasMany(Conversation::class);
+    }
+
+    public function canSendOutbound(): bool
+    {
+        return $this->connection_status === self::STATUS_WORKING
+            && ! $this->requires_manual_verification;
     }
 }

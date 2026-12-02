@@ -45,6 +45,8 @@ class DockerAndNginxSecurityConfigTest extends TestCase
 
         $this->assertNotFalse($dockerfile);
         $this->assertStringContainsString('zend.exception_ignore_args = On', $dockerfile);
+        $this->assertStringContainsString('upload_max_filesize = 8M', $dockerfile);
+        $this->assertStringContainsString('post_max_size = 10M', $dockerfile);
         $this->assertStringContainsString('composer install', $dockerfile);
 
         $this->assertNotFalse($dockerignore);
