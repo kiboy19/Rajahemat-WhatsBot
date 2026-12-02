@@ -7,8 +7,10 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\UserManagementController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
+Route::get('/', function (\Illuminate\Http\Request $request) {
+    return $request->user()
+        ? redirect()->route('inbox.index')
+        : redirect()->route('login');
 });
 
 Route::middleware('guest')->group(function (): void {

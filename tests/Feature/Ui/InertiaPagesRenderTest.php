@@ -1,0 +1,86 @@
+<?php
+
+namespace Tests\Feature\Ui;
+
+use App\Models\User;
+use App\Models\WhatsappAccount;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class InertiaPagesRenderTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_guest_is_redirected_to_login_and_login_page_renders_inertia_component(): void
+    {
+        $this->get('/')->assertRedirect('/login');
+        $this->get('/inbox')->assertRedirect('/login');
+
+        $this->get('/login')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Auth/Login'));
+    }
+
+    public function test_owner_renders_accounts_users_and_inbox_inertia_pages_with_expected_props(): void
+    {
+        $owner = User::factory()->owner()->create();
+        WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+
+        $this->actingAs($owner)
+            ->get('/')
+            ->assertRedirect('/inbox');
+
+        $this->actingAs($owner)
+            ->get('/accounts')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Accounts/Index')
+                ->has('accounts', 1)
+                ->has('admins')
+            );
+
+        $this->actingAs($owner)
+            ->get('/users')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Users/Index')
+                ->has('users', 1)
+                ->has('accounts', 1)
+            );
+
+        $this->actingAs($owner)
+            ->get('/inbox')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Inbox/Index')
+                ->has('accounts', 1)
+                ->has('conversations')
+                ->has('filters')
+            );
+    }
+
+    public function test_admin_renders_inbox_only_with_assigned_accounts_and_is_blocked_from_accounts_and_users(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $accountA = WhatsappAccount::create(['label' => 'CS A', 'waha_session_name' => 'cs_a']);
+        $accountB = WhatsappAccount::create(['label' => 'CS B', 'waha_session_name' => 'cs_b']);
+        $admin->assignedWhatsappAccounts()->attach($accountA->id);
+
+        $this->actingAs($admin)
+            ->get('/inbox')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Inbox/Index')
+                ->has('accounts', 1)
+                ->where('accounts.0.id', $accountA->id)
+            );
+
+        $this->actingAs($admin)
+            ->get("/inbox?account_id={$accountB->id}")
+            ->assertStatus(403);
+
+        $this->actingAs($admin)->get('/accounts')->assertStatus(403);
+        $this->actingAs($admin)->get('/users')->assertStatus(403);
+    }
+}
