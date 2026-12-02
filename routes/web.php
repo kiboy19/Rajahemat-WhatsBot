@@ -1,6 +1,7 @@
 <?php
 
 use App\Domains\Media\Http\Controllers\MediaController;
+use App\Domains\Waha\Http\Controllers\WhatsappAccountController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\UserManagementController;
 use Illuminate\Support\Facades\Route;
@@ -23,4 +24,12 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::put('/users/{user}/accounts', [UserManagementController::class, 'syncAccounts'])->name('users.accounts.sync');
 
     Route::get('/media/{mediaAsset}', [MediaController::class, 'show'])->name('media.show');
+
+    Route::get('/accounts', [WhatsappAccountController::class, 'index'])->name('accounts.index');
+    Route::post('/accounts', [WhatsappAccountController::class, 'store'])->name('accounts.store');
+    Route::get('/accounts/{account}/qr', [WhatsappAccountController::class, 'qr'])->name('accounts.qr');
+    Route::post('/accounts/{account}/sync', [WhatsappAccountController::class, 'sync'])->name('accounts.sync');
+    Route::post('/accounts/{account}/verify', [WhatsappAccountController::class, 'verify'])->name('accounts.verify');
+    Route::post('/accounts/{account}/logout', [WhatsappAccountController::class, 'logout'])->name('accounts.logout');
+    Route::put('/accounts/{account}/admins', [WhatsappAccountController::class, 'syncAdmins'])->name('accounts.admins.sync');
 });
