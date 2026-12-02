@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { AppLayout } from '../../layouts/AppLayout';
 
@@ -22,6 +22,8 @@ interface CatalogPageProps {
 }
 
 export default function CatalogIndex({ account, items }: CatalogPageProps) {
+    const [editingId, setEditingId] = useState<number | null>(null);
+
     const form = useForm({
         category: '',
         name: '',
@@ -30,8 +32,33 @@ export default function CatalogIndex({ account, items }: CatalogPageProps) {
         sort_order: 0,
     });
 
+    const startEdit = (item: CatalogItemRow) => {
+        setEditingId(item.id);
+        form.setData({
+            category: item.category,
+            name: item.name,
+            short_description: item.short_description,
+            product_url: item.product_url ?? '',
+            sort_order: item.sort_order,
+        });
+    };
+
+    const cancelEdit = () => {
+        setEditingId(null);
+        form.reset();
+    };
+
     const submit = (e: FormEvent) => {
         e.preventDefault();
+        if (editingId !== null) {
+            form.patch(`/accounts/${account.id}/catalog/${editingId}`, {
+                onSuccess: () => {
+                    setEditingId(null);
+                    form.reset();
+                },
+            });
+            return;
+        }
         form.post(`/accounts/${account.id}/catalog`, {
             onSuccess: () => form.reset(),
         });
@@ -46,13 +73,23 @@ export default function CatalogIndex({ account, items }: CatalogPageProps) {
                     &larr; Kembali ke Konfigurasi Bot
                 </Link>
                 <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                    Perubahan status aktif produk langsung berlaku live di bot
+                    Perubahan produk langsung berlaku live di bot
                 </span>
             </div>
 
             <form onSubmit={submit} className="bg-white rounded-xl border border-slate-200 p-5 mb-6 space-y-3">
-                <h2 className="text-sm font-semibold text-slate-900">Tambah Produk ke Katalog</h2>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="flex items-center justify-between">
+                    <h2 className="text-sm font-semibold text-slate-900">
+                        {editingId !== null ? `Edit Produk #${editingId}` : 'Tambah Produk ke Katalog'}
+                    </h2>
+                    {editingId !== null && (
+                        <button type="button" onClick={cancelEdit} className="text-xs text-slate-500 underline">
+                            Batal Edit
+                        </button>
+                    )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                     <div>
                         <label className="block text-xs font-medium text-slate-600 mb-1">Kategori</label>
                         <input
@@ -63,6 +100,7 @@ export default function CatalogIndex({ account, items }: CatalogPageProps) {
                             placeholder="Contoh: Paket Hemat"
                             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                         />
+                        {form.errors.category && <p className="text-xs text-rose-600 mt-1">{form.errors.category}</p>}
                     </div>
                     <div>
                         <label className="block text-xs font-medium text-slate-600 mb-1">Nama Produk</label>
@@ -73,6 +111,7 @@ export default function CatalogIndex({ account, items }: CatalogPageProps) {
                             onChange={(e) => form.setData('name', e.target.value)}
                             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                         />
+                        {form.errors.name && <p className="text-xs text-rose-600 mt-1">{form.errors.name}</p>}
                     </div>
                     <div>
                         <label className="block text-xs font-medium text-slate-600 mb-1">Tautan Produk (Opsional https://)</label>
@@ -85,6 +124,16 @@ export default function CatalogIndex({ account, items }: CatalogPageProps) {
                         />
                         {form.errors.product_url && <p className="text-xs text-rose-600 mt-1">{form.errors.product_url}</p>}
                     </div>
+                    <div>
+                        <label className="block text-xs font-medium text-slate-600 mb-1">Urutan Tampil</label>
+                        <input
+                            type="number"
+                            min={0}
+                            value={form.data.sort_order}
+                            onChange={(e) => form.setData('sort_order', Number(e.target.value))}
+                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                        />
+                    </div>
                 </div>
 
                 <div>
@@ -96,6 +145,9 @@ export default function CatalogIndex({ account, items }: CatalogPageProps) {
                         onChange={(e) => form.setData('short_description', e.target.value)}
                         className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                     />
+                    {form.errors.short_description && (
+                        <p className="text-xs text-rose-600 mt-1">{form.errors.short_description}</p>
+                    )}
                 </div>
 
                 <button
@@ -103,7 +155,7 @@ export default function CatalogIndex({ account, items }: CatalogPageProps) {
                     disabled={form.processing}
                     className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
                 >
-                    Simpan Produk
+                    {editingId !== null ? 'Simpan Perubahan Produk' : 'Simpan Produk'}
                 </button>
             </form>
 
@@ -140,6 +192,13 @@ export default function CatalogIndex({ account, items }: CatalogPageProps) {
                                 )}
                             </div>
                             <div className="flex items-center gap-3 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={() => startEdit(item)}
+                                    className="text-xs text-slate-700 hover:text-slate-900 underline"
+                                >
+                                    Edit
+                                </button>
                                 <button
                                     type="button"
                                     onClick={() =>

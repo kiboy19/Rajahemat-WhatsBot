@@ -14,6 +14,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 class SendBotReplyJob implements ShouldQueue
@@ -61,20 +62,14 @@ class SendBotReplyJob implements ShouldQueue
             $freshConv = $conversation->fresh();
 
             if ($freshAccount === null || ! $freshAccount->canSendOutbound()) {
-                $message->update([
-                    'delivery_status' => Message::STATUS_CANCELLED,
-                    'error_code' => 'SESSION_NOT_READY',
-                ]);
+                $this->cancelAndRefreshPreview($message, $freshConv, 'SESSION_NOT_READY');
 
                 return;
             }
 
             // R-06: Re-check conversation mode right before calling WAHA
             if (! $this->allowInAdminMode && ($freshConv === null || $freshConv->mode !== Conversation::MODE_BOT || $freshConv->mode_version !== $this->expectedModeVersion)) {
-                $message->update([
-                    'delivery_status' => Message::STATUS_CANCELLED,
-                    'error_code' => 'CANCELLED_BY_TAKEOVER',
-                ]);
+                $this->cancelAndRefreshPreview($message, $freshConv, 'CANCELLED_BY_TAKEOVER');
 
                 return;
             }
@@ -145,5 +140,39 @@ class SendBotReplyJob implements ShouldQueue
                 'error_code' => 'WORKER_EXCEPTION',
                 'error_message' => mb_substr($exception->getMessage(), 0, 500),
             ]);
+    }
+
+    private function cancelAndRefreshPreview(Message $message, ?Conversation $conversation, string $errorCode): void
+    {
+        DB::transaction(function () use ($message, $conversation, $errorCode): void {
+            $message->update([
+                'delivery_status' => Message::STATUS_CANCELLED,
+                'error_code' => $errorCode,
+            ]);
+
+            if ($conversation === null) {
+                return;
+            }
+
+            $latestVisible = Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('delivery_status', '!=', Message::STATUS_CANCELLED)
+                ->where('sender_type', '!=', Message::SENDER_CAMPAIGN)
+                ->orderByDesc('provider_timestamp')
+                ->orderByDesc('id')
+                ->first();
+
+            $preview = null;
+            if ($latestVisible !== null) {
+                $previewSource = $latestVisible->body
+                    ?: ($latestVisible->media_asset_id !== null ? '[Gambar/Lampiran]' : ($latestVisible->media_placeholder ?? '[Pesan]'));
+                $preview = Str::limit(trim($previewSource), 240);
+            }
+
+            $conversation->update([
+                'last_message_at' => $latestVisible?->provider_timestamp,
+                'last_message_preview' => $preview,
+            ]);
+        });
     }
 }

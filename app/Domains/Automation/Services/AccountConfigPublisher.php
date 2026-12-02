@@ -85,10 +85,29 @@ class AccountConfigPublisher
             return true;
         }
 
-        $draft = $this->buildDraftPayload($account);
+        $draft = $this->canonicalizeForHash($this->buildDraftPayload($account));
+        $normalizedPublished = $this->canonicalizeForHash($published);
 
         return hash('sha256', json_encode($draft, JSON_THROW_ON_ERROR))
-            !== hash('sha256', json_encode($published, JSON_THROW_ON_ERROR));
+            !== hash('sha256', json_encode($normalizedPublished, JSON_THROW_ON_ERROR));
+    }
+
+    private function canonicalizeForHash(mixed $value): mixed
+    {
+        if (! is_array($value)) {
+            return $value;
+        }
+
+        if (array_is_list($value)) {
+            return array_map(fn (mixed $item): mixed => $this->canonicalizeForHash($item), $value);
+        }
+
+        ksort($value);
+        foreach ($value as $k => $v) {
+            $value[$k] = $this->canonicalizeForHash($v);
+        }
+
+        return $value;
     }
 
     public function buildDraftPayload(WhatsappAccount $account): array

@@ -65,6 +65,17 @@ class BotConfigAndCatalogHttpTest extends TestCase
             ])
             ->assertRedirect();
 
+        // Blank static_reply response_text must be rejected at controller validation
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/bot-config/keywords", [
+                'keyword' => 'kosong',
+                'match_type' => KeywordRule::MATCH_EXACT,
+                'priority' => 10,
+                'action_type' => KeywordRule::ACTION_STATIC_REPLY,
+                'response_text' => '',
+            ])
+            ->assertSessionHasErrors('response_text');
+
         // Add keyword
         $this->actingAs($owner)
             ->post("/accounts/{$account->id}/bot-config/keywords", [

@@ -241,7 +241,12 @@ class BotConfigController extends Controller
             'match_type' => ['required', Rule::in([KeywordRule::MATCH_EXACT, KeywordRule::MATCH_CONTAINS])],
             'priority' => ['sometimes', 'integer', 'min:1', 'max:10000'],
             'action_type' => ['required', Rule::in(KeywordRule::ACTIONS)],
-            'response_text' => ['nullable', 'string', 'max:2000'],
+            'response_text' => [
+                Rule::requiredIf(fn () => $request->input('action_type') === KeywordRule::ACTION_STATIC_REPLY),
+                'nullable',
+                'string',
+                'max:2000',
+            ],
             'target_menu_node_id' => ['nullable', 'integer', Rule::exists('menu_nodes', 'id')->where('whatsapp_account_id', $account->id)],
             'target_catalog_item_id' => ['nullable', 'integer', Rule::exists('catalog_items', 'id')->where('whatsapp_account_id', $account->id)],
             'target_category' => ['nullable', 'string', 'max:100'],

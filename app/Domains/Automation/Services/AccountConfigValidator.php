@@ -207,6 +207,10 @@ class AccountConfigValidator
             if ($rule->action_type === KeywordRule::ACTION_SHOW_CATALOG_CATEGORY && trim((string) $rule->target_category) === '') {
                 $errors[] = "Keyword '{$normalized}' wajib menentukan kategori katalog.";
             }
+
+            if ($rule->action_type === KeywordRule::ACTION_STATIC_REPLY && trim((string) $rule->response_text) === '') {
+                $errors[] = "Keyword '{$normalized}' bertipe balasan statis wajib memiliki teks balasan.";
+            }
         }
 
         return $errors;

@@ -235,6 +235,17 @@ class AutoReplyEngineAndBotJobTest extends TestCase
     {
         [$owner, $account, , $conv] = $this->createPublishedAccount();
 
+        Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_INBOUND,
+            'sender_type' => Message::SENDER_CUSTOMER,
+            'body' => 'Halo kak saya mau pesan',
+            'delivery_status' => Message::STATUS_DELIVERED,
+            'provider_timestamp' => now('UTC')->subSecond(),
+            'created_at' => now('UTC')->subSecond(),
+        ]);
+
         $botMsg = Message::create([
             'conversation_id' => $conv->id,
             'whatsapp_account_id' => $account->id,
@@ -243,6 +254,10 @@ class AutoReplyEngineAndBotJobTest extends TestCase
             'body' => 'Balasan bot tertunda',
             'delivery_status' => Message::STATUS_PENDING,
             'provider_timestamp' => now('UTC'),
+        ]);
+        $conv->update([
+            'last_message_at' => now('UTC'),
+            'last_message_preview' => 'Balasan bot tertunda',
         ]);
 
         // Admin takes over while job is sitting in queue (R-06)
@@ -301,6 +316,7 @@ class AutoReplyEngineAndBotJobTest extends TestCase
 
         $this->assertSame(0, $sendCalls);
         $this->assertSame(Message::STATUS_CANCELLED, $botMsg->fresh()->delivery_status);
+        $this->assertSame('Halo kak saya mau pesan', $conv->fresh()->last_message_preview);
     }
 
     public function test_from_me_outbound_echo_never_triggers_auto_reply_end_to_end(): void

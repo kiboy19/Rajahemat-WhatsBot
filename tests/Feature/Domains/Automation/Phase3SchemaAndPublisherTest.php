@@ -192,4 +192,44 @@ class Phase3SchemaAndPublisherTest extends TestCase
         $livePayload = $publisher->getActiveSnapshotPayload($account);
         $this->assertSame('Menu Utama V1', $livePayload['menu_nodes'][0]['title']);
     }
+
+    public function test_has_unpublished_changes_ignores_postgresql_jsonb_key_reordering_and_blank_static_reply_is_rejected(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+        BusinessHour::create(['whatsapp_account_id' => $account->id, 'day_of_week' => 1, 'start_time' => '09:00:00', 'end_time' => '17:00:00', 'is_active' => true]);
+        MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'title' => 'Root',
+            'action_type' => MenuNode::ACTION_SUBMENU,
+            'is_root' => true,
+            'is_active' => true,
+        ]);
+
+        $publisher = app(AccountConfigPublisher::class);
+        $snapshot = $publisher->publish($owner, $account);
+        $account->refresh();
+
+        // Simulate PostgreSQL jsonb key reordering + cache flush
+        $reordered = array_reverse($snapshot->payload_json, true);
+        $reordered['templates'] = array_reverse($reordered['templates'], true);
+        $snapshot->update(['payload_json' => $reordered]);
+        \Illuminate\Support\Facades\Cache::flush();
+
+        $this->assertFalse($publisher->hasUnpublishedChanges($account));
+
+        // Blank response_text on static_reply keyword must fail validator
+        KeywordRule::create([
+            'whatsapp_account_id' => $account->id,
+            'normalized_keyword' => 'kosong',
+            'match_type' => KeywordRule::MATCH_EXACT,
+            'priority' => 10,
+            'action_type' => KeywordRule::ACTION_STATIC_REPLY,
+            'response_text' => '   ',
+            'is_active' => true,
+        ]);
+
+        $errors = implode("\n", app(AccountConfigValidator::class)->validate($account));
+        $this->assertStringContainsString('teks balasan', mb_strtolower($errors));
+    }
 }

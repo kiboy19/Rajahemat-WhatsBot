@@ -94,6 +94,7 @@ export default function BotConfigEdit({
 }: BotConfigProps) {
     const { errors: pageErrors } = usePage<SharedProps>().props;
     const [tab, setTab] = useState<'schedule' | 'holidays' | 'menus' | 'keywords'>('schedule');
+    const [editingMenuId, setEditingMenuId] = useState<number | null>(null);
     const [previewNodeId, setPreviewNodeId] = useState<number | null>(() => {
         const root = menus.find((m) => m.is_root);
         return root?.id ?? menus[0]?.id ?? null;
@@ -155,6 +156,12 @@ export default function BotConfigEdit({
         return [];
     }, [pageErrors.publish]);
 
+    const formValidationErrors = useMemo(() => {
+        return Object.entries(pageErrors)
+            .filter(([key, val]) => key !== 'publish' && Boolean(val))
+            .flatMap(([, val]) => (Array.isArray(val) ? val.map(String) : [String(val)]));
+    }, [pageErrors]);
+
     const saveSchedule = (e: FormEvent) => {
         e.preventDefault();
         router.put(`/accounts/${account.id}/bot-config/schedule`, {
@@ -165,6 +172,42 @@ export default function BotConfigEdit({
                 end_time: s.end_time.slice(0, 5),
                 is_active: s.is_active,
             })),
+        });
+    };
+
+    const startEditMenu = (node: MenuNodeRow) => {
+        setEditingMenuId(node.id);
+        menuForm.setData({
+            parent_id: node.parent_id ?? '',
+            option_key: node.option_key ?? '',
+            title: node.title,
+            body_template: node.body_template ?? '',
+            action_type: node.action_type,
+            target_catalog_item_id: node.target_catalog_item_id ?? '',
+            target_category: node.target_category ?? '',
+            sort_order: node.sort_order,
+            is_root: node.is_root,
+        });
+    };
+
+    const cancelEditMenu = () => {
+        setEditingMenuId(null);
+        menuForm.reset();
+    };
+
+    const submitMenu = (e: FormEvent) => {
+        e.preventDefault();
+        if (editingMenuId !== null) {
+            menuForm.patch(`/accounts/${account.id}/bot-config/menus/${editingMenuId}`, {
+                onSuccess: () => {
+                    setEditingMenuId(null);
+                    menuForm.reset();
+                },
+            });
+            return;
+        }
+        menuForm.post(`/accounts/${account.id}/bot-config/menus`, {
+            onSuccess: () => menuForm.reset(),
         });
     };
 
@@ -249,6 +292,17 @@ export default function BotConfigEdit({
                 </div>
             )}
 
+            {formValidationErrors.length > 0 && (
+                <div className="mb-5 rounded-xl bg-rose-50 border border-rose-200 p-4">
+                    <h3 className="text-xs font-semibold text-rose-800 uppercase mb-1">Validasi Form Gagal:</h3>
+                    <ul className="list-disc list-inside text-xs text-rose-700 space-y-0.5">
+                        {formValidationErrors.map((err, idx) => (
+                            <li key={idx}>{err}</li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+
             <div className="flex flex-wrap gap-1 border-b border-slate-200 mb-5">
                 {[
                     ['schedule', 'Jam Operasional & Template'],
@@ -300,7 +354,7 @@ export default function BotConfigEdit({
                                             copy[idx] = { ...shift, day_of_week: Number(e.target.value) };
                                             setDraftShifts(copy);
                                         }}
-                                        className="col-span-4 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
+                                        className="col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs"
                                     >
                                         {DAY_NAMES.map((name, d) => (
                                             <option key={d} value={d}>
@@ -330,10 +384,23 @@ export default function BotConfigEdit({
                                         placeholder="17:00 atau 24:00"
                                         className="col-span-3 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-mono"
                                     />
+                                    <label className="col-span-2 inline-flex items-center gap-1.5 text-xs text-slate-700">
+                                        <input
+                                            type="checkbox"
+                                            checked={shift.is_active}
+                                            onChange={(e) => {
+                                                const copy = [...draftShifts];
+                                                copy[idx] = { ...shift, is_active: e.target.checked };
+                                                setDraftShifts(copy);
+                                            }}
+                                            className="rounded border-slate-300 text-emerald-600"
+                                        />
+                                        Aktif
+                                    </label>
                                     <button
                                         type="button"
                                         onClick={() => setDraftShifts(draftShifts.filter((_, i) => i !== idx))}
-                                        className="col-span-2 text-xs text-rose-600 hover:underline"
+                                        className="col-span-1 text-xs text-rose-600 hover:underline text-right"
                                     >
                                         Hapus
                                     </button>
@@ -344,6 +411,34 @@ export default function BotConfigEdit({
 
                     <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
                         <h2 className="text-sm font-semibold text-slate-900">Template Pesan & Batas Operasional</h2>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">
+                                    Batas Pesan Basi / Stale (Menit)
+                                </label>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={1440}
+                                    value={scheduleForm.data.stale_message_minutes}
+                                    onChange={(e) => scheduleForm.setData('stale_message_minutes', Number(e.target.value))}
+                                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-medium text-slate-600 mb-1">
+                                    Batas Pengulangan Fallback (per 30 Menit)
+                                </label>
+                                <input
+                                    type="number"
+                                    min={1}
+                                    max={10}
+                                    value={scheduleForm.data.fallback_repeat_limit}
+                                    onChange={(e) => scheduleForm.setData('fallback_repeat_limit', Number(e.target.value))}
+                                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                        </div>
                         <div>
                             <label className="block text-xs font-medium text-slate-600 mb-1">Pesan Di Luar Jam Kerja</label>
                             <textarea
@@ -401,6 +496,9 @@ export default function BotConfigEdit({
                                 onChange={(e) => holidayForm.setData('holiday_date', e.target.value)}
                                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                             />
+                            {holidayForm.errors.holiday_date && (
+                                <p className="text-xs text-rose-600 mt-1">{holidayForm.errors.holiday_date}</p>
+                            )}
                         </div>
                         <div>
                             <label className="block text-xs font-medium text-slate-600 mb-1">Nama Hari Libur</label>
@@ -431,6 +529,9 @@ export default function BotConfigEdit({
                                 onChange={(e) => holidayForm.setData('reopen_date', e.target.value)}
                                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                             />
+                            {holidayForm.errors.reopen_date && (
+                                <p className="text-xs text-rose-600 mt-1">{holidayForm.errors.reopen_date}</p>
+                            )}
                         </div>
                         <div>
                             <label className="block text-xs font-medium text-slate-600 mb-1">Catatan Buka Kembali (Opsional)</label>
@@ -479,16 +580,21 @@ export default function BotConfigEdit({
             {tab === 'menus' && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                     <div className="lg:col-span-7 space-y-5">
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                menuForm.post(`/accounts/${account.id}/bot-config/menus`, {
-                                    onSuccess: () => menuForm.reset(),
-                                });
-                            }}
-                            className="bg-white rounded-xl border border-slate-200 p-5 space-y-3"
-                        >
-                            <h2 className="text-sm font-semibold text-slate-900">Tambah Node Menu</h2>
+                        <form onSubmit={submitMenu} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                            <div className="flex items-center justify-between">
+                                <h2 className="text-sm font-semibold text-slate-900">
+                                    {editingMenuId !== null ? `Edit Node Menu #${editingMenuId}` : 'Tambah Node Menu'}
+                                </h2>
+                                {editingMenuId !== null && (
+                                    <button
+                                        type="button"
+                                        onClick={cancelEditMenu}
+                                        className="text-xs text-slate-500 hover:text-slate-800 underline"
+                                    >
+                                        Batal Edit
+                                    </button>
+                                )}
+                            </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="block text-xs font-medium text-slate-600 mb-1">Judul Menu</label>
@@ -516,19 +622,21 @@ export default function BotConfigEdit({
                                 </div>
                             </div>
 
-                            <label className="inline-flex items-center gap-2 text-xs text-slate-700">
-                                <input
-                                    type="checkbox"
-                                    checked={menuForm.data.is_root}
-                                    onChange={(e) => menuForm.setData('is_root', e.target.checked)}
-                                    className="rounded border-slate-300 text-emerald-600"
-                                />
-                                Jadikan Menu Utama (Root)
-                            </label>
+                            {editingMenuId === null && (
+                                <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+                                    <input
+                                        type="checkbox"
+                                        checked={menuForm.data.is_root}
+                                        onChange={(e) => menuForm.setData('is_root', e.target.checked)}
+                                        className="rounded border-slate-300 text-emerald-600"
+                                    />
+                                    Jadikan Menu Utama (Root)
+                                </label>
+                            )}
 
                             {!menuForm.data.is_root && (
-                                <div className="grid grid-cols-2 gap-3">
-                                    <div>
+                                <div className="grid grid-cols-3 gap-3">
+                                    <div className="col-span-2">
                                         <label className="block text-xs font-medium text-slate-600 mb-1">Menu Induk</label>
                                         <select
                                             value={menuForm.data.parent_id}
@@ -537,7 +645,7 @@ export default function BotConfigEdit({
                                         >
                                             <option value="">-- Pilih Induk --</option>
                                             {menus
-                                                .filter((m) => m.action_type === 'submenu')
+                                                .filter((m) => m.action_type === 'submenu' && m.id !== editingMenuId)
                                                 .map((m) => (
                                                     <option key={m.id} value={m.id}>
                                                         {m.is_root ? '[ROOT] ' : ''}
@@ -547,7 +655,7 @@ export default function BotConfigEdit({
                                         </select>
                                     </div>
                                     <div>
-                                        <label className="block text-xs font-medium text-slate-600 mb-1">Angka Pilihan (mis. 1)</label>
+                                        <label className="block text-xs font-medium text-slate-600 mb-1">Angka Pilihan</label>
                                         <input
                                             type="text"
                                             value={menuForm.data.option_key}
@@ -608,7 +716,7 @@ export default function BotConfigEdit({
                                 type="submit"
                                 className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
                             >
-                                Tambah Node Menu
+                                {editingMenuId !== null ? 'Simpan Perubahan Menu' : 'Tambah Node Menu'}
                             </button>
                         </form>
 
@@ -629,13 +737,22 @@ export default function BotConfigEdit({
                                             {m.target_category ? ` · Kategori: ${m.target_category}` : ''}
                                         </div>
                                     </button>
-                                    <button
-                                        type="button"
-                                        onClick={() => router.delete(`/accounts/${account.id}/bot-config/menus/${m.id}`)}
-                                        className="text-xs text-rose-600 hover:underline"
-                                    >
-                                        Hapus
-                                    </button>
+                                    <div className="flex items-center gap-3 shrink-0">
+                                        <button
+                                            type="button"
+                                            onClick={() => startEditMenu(m)}
+                                            className="text-xs text-slate-700 hover:underline"
+                                        >
+                                            Edit
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.delete(`/accounts/${account.id}/bot-config/menus/${m.id}`)}
+                                            className="text-xs text-rose-600 hover:underline"
+                                        >
+                                            Hapus
+                                        </button>
+                                    </div>
                                 </div>
                             ))}
                         </div>
@@ -663,7 +780,7 @@ export default function BotConfigEdit({
                                 onSuccess: () => keywordForm.reset(),
                             });
                         }}
-                        className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 md:grid-cols-3 gap-3"
+                        className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
                     >
                         <div>
                             <label className="block text-xs font-medium text-slate-600 mb-1">Kata Kunci</label>
@@ -688,7 +805,7 @@ export default function BotConfigEdit({
                             </select>
                         </div>
                         <div>
-                            <label className="block text-xs font-medium text-slate-600 mb-1">Prioritas (kecil = utama)</label>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">Prioritas</label>
                             <input
                                 type="number"
                                 min={1}
@@ -697,16 +814,92 @@ export default function BotConfigEdit({
                                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                             />
                         </div>
-                        <div className="md:col-span-3">
-                            <label className="block text-xs font-medium text-slate-600 mb-1">Teks Balasan</label>
-                            <textarea
-                                rows={2}
-                                value={keywordForm.data.response_text}
-                                onChange={(e) => keywordForm.setData('response_text', e.target.value)}
+                        <div>
+                            <label className="block text-xs font-medium text-slate-600 mb-1">Tipe Aksi</label>
+                            <select
+                                value={keywordForm.data.action_type}
+                                onChange={(e) => keywordForm.setData('action_type', e.target.value)}
                                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                            />
+                            >
+                                <option value="static_reply">Balasan Teks Statis</option>
+                                <option value="open_menu_node">Buka Node Menu</option>
+                                <option value="show_catalog_category">Tampilkan Kategori Katalog</option>
+                                <option value="show_catalog_item">Tampilkan Produk Katalog</option>
+                                <option value="handoff_admin">Alihkan ke Admin</option>
+                            </select>
                         </div>
-                        <div className="md:col-span-3">
+
+                        {keywordForm.data.action_type === 'open_menu_node' && (
+                            <div className="md:col-span-4">
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Target Node Menu</label>
+                                <select
+                                    value={keywordForm.data.target_menu_node_id}
+                                    onChange={(e) => keywordForm.setData('target_menu_node_id', e.target.value)}
+                                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                >
+                                    <option value="">-- Pilih Menu --</option>
+                                    {menus.map((m) => (
+                                        <option key={m.id} value={m.id}>
+                                            {m.is_root ? '[ROOT] ' : ''}
+                                            {m.title}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+
+                        {keywordForm.data.action_type === 'show_catalog_category' && (
+                            <div className="md:col-span-4">
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Kategori Katalog</label>
+                                <input
+                                    type="text"
+                                    list="kw-catalog-category-list"
+                                    value={keywordForm.data.target_category}
+                                    onChange={(e) => keywordForm.setData('target_category', e.target.value)}
+                                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                                <datalist id="kw-catalog-category-list">
+                                    {categories.map((cat) => (
+                                        <option key={cat} value={cat} />
+                                    ))}
+                                </datalist>
+                            </div>
+                        )}
+
+                        {keywordForm.data.action_type === 'show_catalog_item' && (
+                            <div className="md:col-span-4">
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Produk Katalog</label>
+                                <select
+                                    value={keywordForm.data.target_catalog_item_id}
+                                    onChange={(e) => keywordForm.setData('target_catalog_item_id', e.target.value)}
+                                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                >
+                                    <option value="">-- Pilih Produk --</option>
+                                    {catalogItems.map((item) => (
+                                        <option key={item.id} value={item.id}>
+                                            [{item.category}] {item.name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        )}
+
+                        {['static_reply', 'handoff_admin'].includes(keywordForm.data.action_type) && (
+                            <div className="md:col-span-4">
+                                <label className="block text-xs font-medium text-slate-600 mb-1">
+                                    Teks Balasan {keywordForm.data.action_type === 'static_reply' ? '(Wajib)' : '(Opsional)'}
+                                </label>
+                                <textarea
+                                    rows={2}
+                                    required={keywordForm.data.action_type === 'static_reply'}
+                                    value={keywordForm.data.response_text}
+                                    onChange={(e) => keywordForm.setData('response_text', e.target.value)}
+                                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                                />
+                            </div>
+                        )}
+
+                        <div className="md:col-span-4">
                             <button
                                 type="submit"
                                 className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-medium hover:bg-slate-800"
