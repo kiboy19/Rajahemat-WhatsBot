@@ -168,4 +168,67 @@ class WahaSpikeVerifyCommandTest extends TestCase
         $report = File::get($this->reportPath);
         $this->assertStringContainsString('ACTION_REQUIRED (SCAN_QR)', $report);
     }
+
+    public function test_spike_verify_preserves_working_status_when_send_step_fails(): void
+    {
+        $fakeGateway = new class implements WahaGatewayInterface
+        {
+            public function createAndStartSession(string $sessionName): WahaSessionInfo
+            {
+                return $this->getSession($sessionName);
+            }
+
+            public function getSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'working', '628110001@c.us', '+628110001');
+            }
+
+            public function stopSession(string $sessionName): void {}
+
+            public function logoutSession(string $sessionName): void {}
+
+            public function getQrCode(string $sessionName): WahaQrCode
+            {
+                return new WahaQrCode('image/png', 'FAKEQR');
+            }
+
+            public function sendText(string $sessionName, string $chatId, string $text): WahaSendResult
+            {
+                throw new \App\Domains\Waha\Exceptions\WahaClientException('Blocked target', 422);
+            }
+
+            public function sendImage(
+                string $sessionName,
+                string $chatId,
+                string $mimeType,
+                string $base64Data,
+                ?string $caption = null,
+                ?string $filename = null,
+            ): WahaSendResult {
+                return new WahaSendResult('img_1');
+            }
+
+            public function resolveLid(string $sessionName, string $lid): ?WahaResolvedContact
+            {
+                return null;
+            }
+
+            public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 10): array
+            {
+                return [];
+            }
+        };
+
+        $this->app->instance(WahaGatewayInterface::class, $fakeGateway);
+
+        $this->artisan('waha:spike-verify', [
+            '--sessions' => 'uji_1',
+            '--target' => '62812@c.us',
+            '--report' => $this->reportPath,
+        ])->assertExitCode(1);
+
+        $report = File::get($this->reportPath);
+        $this->assertStringContainsString('PASS (WORKING)', $report);
+        $this->assertStringContainsString('| FAIL |', $report);
+    }
 }

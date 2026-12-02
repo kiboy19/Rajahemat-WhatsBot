@@ -298,5 +298,15 @@ class WahaPayloadNormalizerTest extends TestCase
         ]);
         $this->assertTrue($nowebProtocol->isIgnored);
         $this->assertSame('system_event', $nowebProtocol->ignoreReason);
+
+        // Empty event name normalizes to 'unknown' and overlong names are capped safely
+        $emptyEvent = $normalizer->normalize([
+            'event' => '   ',
+            'session' => str_repeat('s', 300),
+            'payload' => [],
+        ]);
+        $this->assertSame('unknown', $emptyEvent->eventType);
+        $this->assertLessThanOrEqual(255, strlen($emptyEvent->sessionName));
+        $this->assertTrue($emptyEvent->isIgnored);
     }
 }

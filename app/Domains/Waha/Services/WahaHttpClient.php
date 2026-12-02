@@ -34,7 +34,7 @@ class WahaHttpClient implements WahaGatewayInterface
 
         $this->throwIfFailed($response, ambiguousOnServerError: false);
 
-        return $this->parseSessionInfo($sessionName, $response->json() ?? []);
+        return $this->parseSessionInfo($sessionName, $this->jsonArray($response));
     }
 
     public function getSession(string $sessionName): WahaSessionInfo
@@ -44,7 +44,7 @@ class WahaHttpClient implements WahaGatewayInterface
 
         $this->throwIfFailed($response, ambiguousOnServerError: false);
 
-        return $this->parseSessionInfo($sessionName, $response->json() ?? []);
+        return $this->parseSessionInfo($sessionName, $this->jsonArray($response));
     }
 
     public function stopSession(string $sessionName): void
@@ -90,9 +90,7 @@ class WahaHttpClient implements WahaGatewayInterface
 
         $this->throwIfFailed($response, ambiguousOnServerError: true);
 
-        return new WahaSendResult(
-            providerMessageId: $this->extractMessageId($response->json() ?? []),
-        );
+        return $this->buildSendResult($response);
     }
 
     public function sendImage(
@@ -121,9 +119,7 @@ class WahaHttpClient implements WahaGatewayInterface
 
         $this->throwIfFailed($response, ambiguousOnServerError: true);
 
-        return new WahaSendResult(
-            providerMessageId: $this->extractMessageId($response->json() ?? []),
-        );
+        return $this->buildSendResult($response);
     }
 
     public function resolveLid(string $sessionName, string $lid): ?WahaResolvedContact
@@ -139,7 +135,7 @@ class WahaHttpClient implements WahaGatewayInterface
 
         $this->throwIfFailed($response, ambiguousOnServerError: false);
 
-        $data = $response->json() ?? [];
+        $data = $this->jsonArray($response);
         $pn = is_string($data['pn'] ?? null) ? $data['pn'] : null;
 
         return new WahaResolvedContact(
@@ -156,15 +152,15 @@ class WahaHttpClient implements WahaGatewayInterface
 
         $response = $this->request(fn (PendingRequest $http) => $http->get(
             "/api/{$encodedSession}/chats/{$encodedChat}/messages",
-            ['limit' => $limit],
+            [
+                'limit' => $limit,
+                'downloadMedia' => 'false',
+            ],
         ));
 
         $this->throwIfFailed($response, ambiguousOnServerError: false);
 
-        $items = $response->json();
-        if (! is_array($items)) {
-            return [];
-        }
+        $items = $this->jsonArray($response);
 
         $messages = [];
         foreach ($items as $item) {
@@ -177,19 +173,32 @@ class WahaHttpClient implements WahaGatewayInterface
                 continue;
             }
 
-            $timestamp = isset($item['timestamp']) && is_numeric($item['timestamp'])
-                ? CarbonImmutable::createFromTimestampUTC((int) $item['timestamp'])
-                : CarbonImmutable::now('UTC');
-
             $messages[] = new WahaChatMessage(
                 providerMessageId: $id,
                 fromMe: (bool) ($item['fromMe'] ?? false),
                 body: is_string($item['body'] ?? null) ? $item['body'] : null,
-                timestampUtc: $timestamp,
+                timestampUtc: $this->parseTimestamp($item['timestamp'] ?? null),
             );
         }
 
         return $messages;
+    }
+
+    private function buildSendResult(Response $response): WahaSendResult
+    {
+        $messageId = $this->extractMessageId($this->jsonArray($response));
+        if ($messageId === '') {
+            throw new WahaAmbiguousTimeoutException('WAHA returned 2xx without provider message id.');
+        }
+
+        return new WahaSendResult(providerMessageId: $messageId);
+    }
+
+    private function jsonArray(Response $response): array
+    {
+        $decoded = $response->json();
+
+        return is_array($decoded) ? $decoded : [];
     }
 
     private function request(callable $callback): Response
@@ -217,9 +226,20 @@ class WahaHttpClient implements WahaGatewayInterface
         }
 
         $status = $response->status();
-        $rawError = is_string($response->json('message'))
-            ? $response->json('message')
-            : "HTTP {$status}";
+        $json = $this->jsonArray($response);
+        $rawMessage = $json['message'] ?? null;
+
+        if (is_array($rawMessage)) {
+            $rawError = implode('; ', array_map(
+                static fn (mixed $item): string => is_scalar($item) ? (string) $item : '',
+                $rawMessage,
+            ));
+        } elseif (is_string($rawMessage) && $rawMessage !== '') {
+            $rawError = $rawMessage;
+        } else {
+            $rawError = "HTTP {$status}";
+        }
+
         $sanitized = $this->sanitizeMessage("WAHA API error ({$status}): {$rawError}");
 
         if ($ambiguousOnServerError && $status >= 500) {
@@ -275,9 +295,24 @@ class WahaHttpClient implements WahaGatewayInterface
             return null;
         }
 
-        $digits = preg_replace('/\D+/', '', explode(':', $local)[0]);
+        $userPart = explode(':', $local)[0];
 
-        return ($digits !== null && $digits !== '') ? '+'.$digits : null;
+        return ($userPart !== '' && ctype_digit($userPart)) ? '+'.$userPart : null;
+    }
+
+    private function parseTimestamp(mixed $raw): CarbonImmutable
+    {
+        if (is_numeric($raw)) {
+            $int = (int) $raw;
+            if ($int > 1_000_000_000_000) {
+                $int = intdiv($int, 1000);
+            }
+            if ($int > 0) {
+                return CarbonImmutable::createFromTimestampUTC($int);
+            }
+        }
+
+        return CarbonImmutable::now('UTC');
     }
 
     private function sanitizeMessage(string $message): string

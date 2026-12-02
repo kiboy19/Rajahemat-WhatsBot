@@ -9,8 +9,10 @@ class WahaPayloadNormalizer
 {
     public function normalize(array $rawPayload): NormalizedWahaEvent
     {
-        $eventType = is_string($rawPayload['event'] ?? null) ? trim($rawPayload['event']) : 'unknown';
-        $sessionName = is_string($rawPayload['session'] ?? null) ? trim($rawPayload['session']) : '';
+        $rawEvent = is_string($rawPayload['event'] ?? null) ? trim($rawPayload['event']) : '';
+        $eventType = $rawEvent !== '' ? mb_substr($rawEvent, 0, 64) : 'unknown';
+        $rawSession = is_string($rawPayload['session'] ?? null) ? trim($rawPayload['session']) : '';
+        $sessionName = mb_substr($rawSession, 0, 255);
         $payload = is_array($rawPayload['payload'] ?? null) ? $rawPayload['payload'] : [];
 
         $timestampUtc = $this->parseTimestamp($payload['timestamp'] ?? $rawPayload['timestamp'] ?? null);

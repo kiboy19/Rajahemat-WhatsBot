@@ -54,6 +54,13 @@ class WahaWebhookIngestTest extends TestCase
             'HTTP_X_WEBHOOK_HMAC_ALGORITHM' => 'md5',
         ], $rawBody)->assertStatus(401);
 
+        // Disallowed algorithm (none)
+        $this->call('POST', '/internal/webhooks/waha', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_WEBHOOK_HMAC' => 'anything',
+            'HTTP_X_WEBHOOK_HMAC_ALGORITHM' => 'none',
+        ], $rawBody)->assertStatus(401);
+
         // Signature over compacted JSON sent against whitespace-padded raw body
         $compactSig = hash_hmac('sha512', $rawBody, $this->hmacSecret);
         $this->call('POST', '/internal/webhooks/waha', [], [], [], [
@@ -163,6 +170,22 @@ class WahaWebhookIngestTest extends TestCase
         $this->assertStringNotContainsString('Rahasia pelanggan 12345', $serializedMeta);
         $this->assertSame('false_62812@c.us_PRIV1', $event->payload_meta['provider_message_id']);
         $this->assertSame('62812@c.us', $event->payload_meta['external_chat_id']);
+    }
+
+    public function test_returns_500_fail_closed_when_hmac_secret_is_unconfigured(): void
+    {
+        config(['waha.webhook_hmac_secret' => '']);
+
+        $rawBody = json_encode(['event' => 'message', 'session' => 'rajahemat_cs_1', 'payload' => []], JSON_THROW_ON_ERROR);
+
+        $this->call('POST', '/internal/webhooks/waha', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_WEBHOOK_HMAC' => str_repeat('a', 128),
+            'HTTP_X_WEBHOOK_HMAC_ALGORITHM' => 'sha512',
+        ], $rawBody)->assertStatus(500);
+
+        $this->assertSame(0, WebhookEvent::count());
+        Queue::assertNothingPushed();
     }
 
     private function postSignedWebhook(string $rawBody)

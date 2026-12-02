@@ -72,28 +72,48 @@ class WahaSpikeVerifyCommand extends Command
                 $sessionOk = true;
 
                 if ($target !== '') {
-                    $textRes = $gateway->sendText($sessionName, $target, "[Rajahemat WAHA Spike {$engine}] Uji teks sesi {$sessionName}");
-                    $row['send_text'] = $textRes->providerMessageId !== '' ? 'PASS' : 'FAIL';
+                    try {
+                        $textRes = $gateway->sendText($sessionName, $target, "[Rajahemat WAHA Spike {$engine}] Uji teks sesi {$sessionName}");
+                        $row['send_text'] = $textRes->providerMessageId !== '' ? 'PASS' : 'FAIL';
+                    } catch (Throwable $e) {
+                        $row['send_text'] = 'FAIL';
+                        $this->warn("Session {$sessionName} sendText error: {$e->getMessage()}");
+                    }
                     $sessionOk = $sessionOk && ($row['send_text'] === 'PASS');
 
-                    $imgRes = $gateway->sendImage(
-                        $sessionName,
-                        $target,
-                        'image/png',
-                        self::TEST_PNG_BASE64,
-                        "[Rajahemat WAHA Spike {$engine}] Uji gambar sesi {$sessionName}",
-                        'spike-test.png',
-                    );
-                    $row['send_image'] = $imgRes->providerMessageId !== '' ? 'PASS' : 'FAIL';
+                    try {
+                        $imgRes = $gateway->sendImage(
+                            $sessionName,
+                            $target,
+                            'image/png',
+                            self::TEST_PNG_BASE64,
+                            "[Rajahemat WAHA Spike {$engine}] Uji gambar sesi {$sessionName}",
+                            'spike-test.png',
+                        );
+                        $row['send_image'] = $imgRes->providerMessageId !== '' ? 'PASS' : 'FAIL';
+                    } catch (Throwable $e) {
+                        $row['send_image'] = 'FAIL';
+                        $this->warn("Session {$sessionName} sendImage error: {$e->getMessage()}");
+                    }
                     $sessionOk = $sessionOk && ($row['send_image'] === 'PASS');
 
-                    $history = $gateway->getRecentChatMessages($sessionName, $target, 10);
-                    $row['history'] = count($history) > 0 ? 'PASS' : 'WARN (EMPTY)';
+                    try {
+                        $history = $gateway->getRecentChatMessages($sessionName, $target, 10);
+                        $row['history'] = count($history) > 0 ? 'PASS' : 'WARN (EMPTY)';
+                    } catch (Throwable $e) {
+                        $row['history'] = 'FAIL';
+                        $this->warn("Session {$sessionName} history error: {$e->getMessage()}");
+                    }
                 }
 
                 if ($lid !== '') {
-                    $resolved = $gateway->resolveLid($sessionName, $lid);
-                    $row['resolve_lid'] = $resolved !== null && $resolved->phoneE164 !== null ? 'PASS' : 'WARN (UNRESOLVED)';
+                    try {
+                        $resolved = $gateway->resolveLid($sessionName, $lid);
+                        $row['resolve_lid'] = $resolved !== null && $resolved->phoneE164 !== null ? 'PASS' : 'WARN (UNRESOLVED)';
+                    } catch (Throwable $e) {
+                        $row['resolve_lid'] = 'FAIL';
+                        $this->warn("Session {$sessionName} resolveLid error: {$e->getMessage()}");
+                    }
                 }
 
                 $row['overall'] = $sessionOk ? 'PASS' : 'FAIL';

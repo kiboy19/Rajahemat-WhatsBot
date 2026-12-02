@@ -17,7 +17,7 @@ return new class extends Migration
             $table->string('waha_session_name')->index();
             $table->string('event_type', 64)->index();
             $table->char('dedup_key', 64)->unique();
-            $table->json('payload_meta')->nullable();
+            $table->jsonb('payload_meta')->nullable();
             $table->string('processing_status', 48)->default('received')->index();
             $table->timestampTz('received_at')->index();
             $table->timestampTz('processed_at')->nullable();

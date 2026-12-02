@@ -181,4 +181,68 @@ class WahaHttpClientTest extends TestCase
         $this->assertSame('Promo spesial', $messages[0]->body);
         $this->assertEquals(CarbonImmutable::createFromTimestampUTC(1764680400), $messages[0]->timestampUtc);
     }
+
+    public function test_send_text_5xx_or_missing_id_throws_ambiguous_timeout_exception(): void
+    {
+        Http::fake([
+            'http://waha.internal:3000/api/sendText' => Http::sequence()
+                ->push(['message' => 'Bad Gateway'], 502)
+                ->push(['ok' => true], 201),
+        ]);
+
+        $client = app(WahaGatewayInterface::class);
+
+        try {
+            $client->sendText('rajahemat_cs_1', '62812@c.us', 'Test 502');
+            $this->fail('Expected WahaAmbiguousTimeoutException on 502.');
+        } catch (WahaAmbiguousTimeoutException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->expectException(WahaAmbiguousTimeoutException::class);
+        $client->sendText('rajahemat_cs_1', '62812@c.us', 'Test missing id');
+    }
+
+    public function test_handles_scalar_json_array_validation_errors_and_millisecond_history_timestamps(): void
+    {
+        Http::fake([
+            'http://waha.internal:3000/api/sessions/rajahemat_cs_1' => Http::response('"ok"', 200),
+            'http://waha.internal:3000/api/sendText' => Http::response([
+                'message' => ['chatId must be a string', 'text should not be empty'],
+            ], 400),
+            'http://waha.internal:3000/api/rajahemat_cs_1/chats/62812%40c.us/messages*' => Http::response([
+                [
+                    'id' => 'msg_ms_1',
+                    'fromMe' => true,
+                    'body' => 'Ms timestamp',
+                    'timestamp' => 1764680400000,
+                ],
+            ], 200),
+        ]);
+
+        $client = app(WahaGatewayInterface::class);
+
+        // Scalar JSON must not throw TypeError
+        $session = $client->getSession('rajahemat_cs_1');
+        $this->assertSame('rajahemat_cs_1', $session->sessionName);
+
+        // Array validation error message flattened
+        try {
+            $client->sendText('rajahemat_cs_1', '62812@c.us', '');
+            $this->fail('Expected WahaClientException.');
+        } catch (WahaClientException $e) {
+            $this->assertStringContainsString('chatId must be a string', $e->getMessage());
+            $this->assertStringContainsString('text should not be empty', $e->getMessage());
+        }
+
+        // Millisecond timestamp normalized & downloadMedia=false passed
+        $messages = $client->getRecentChatMessages('rajahemat_cs_1', '62812@c.us', 5);
+        $this->assertCount(1, $messages);
+        $this->assertEquals(CarbonImmutable::createFromTimestampUTC(1764680400), $messages[0]->timestampUtc);
+
+        Http::assertSent(function (Request $request): bool {
+            return str_contains($request->url(), '/chats/62812%40c.us/messages')
+                && $request['downloadMedia'] === 'false';
+        });
+    }
 }

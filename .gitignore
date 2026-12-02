@@ -1,3 +1,4 @@
+/.agents/
 /.superpowers/
 /storage/app/private_media/*
 !/storage/app/private_media/.gitignore

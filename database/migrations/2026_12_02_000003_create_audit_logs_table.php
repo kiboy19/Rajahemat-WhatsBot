@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('action', 100)->index();
             $table->string('subject_type')->nullable();
             $table->unsignedBigInteger('subject_id')->nullable();
-            $table->json('metadata')->nullable();
+            $table->jsonb('metadata')->nullable();
             $table->string('ip_address', 45)->nullable();
             $table->timestampTz('created_at')->useCurrent()->index();
 
