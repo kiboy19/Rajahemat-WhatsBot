@@ -4,10 +4,13 @@ namespace App\Domains\Waha\Logging;
 
 use Illuminate\Log\Logger;
 use Monolog\LogRecord;
+use Throwable;
 
 class WahaLogRedactor
 {
-    private const SENSITIVE_KEY_PATTERN = '/(api[-_]?key|hmac|secret|authorization|password|token|^qr$|qr[-_]?code|body|caption|message[-_]?text)/i';
+    private const SENSITIVE_KEY_PATTERN = '/(api[-_]?key|hmac|secret|authorization|password|token|^qr$|qr[-_]?code|qr[-_]?base64|base64[-_]?data|^body$|^caption$|^text$|message[-_]?text)/i';
+
+    private const DATA_URI_BASE64_PATTERN = '/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+\/=]+/';
 
     public function __invoke(Logger $logger): void
     {
@@ -24,6 +27,7 @@ class WahaLogRedactor
         return $record->with(
             message: $this->redactString($record->message, $secrets),
             context: $this->redactArray($record->context, $secrets),
+            extra: $this->redactArray($record->extra, $secrets),
         );
     }
 
@@ -40,7 +44,9 @@ class WahaLogRedactor
                 continue;
             }
 
-            if (is_array($value)) {
+            if ($value instanceof Throwable) {
+                $result[$key] = $this->redactThrowable($value, $secrets);
+            } elseif (is_array($value)) {
                 $result[$key] = $this->redactArray($value, $secrets);
             } elseif (is_string($value)) {
                 $result[$key] = $this->redactString($value, $secrets);
@@ -55,13 +61,40 @@ class WahaLogRedactor
     /**
      * @param  list<string>  $secrets
      */
+    private function redactThrowable(Throwable $exception, array $secrets, int $depth = 0): array
+    {
+        $traceLines = [];
+        foreach (array_slice($exception->getTrace(), 0, 20) as $frame) {
+            $location = ($frame['file'] ?? '[internal]').':'.($frame['line'] ?? 0);
+            $call = ($frame['class'] ?? '').($frame['type'] ?? '').($frame['function'] ?? '');
+            $traceLines[] = trim("{$location} {$call}");
+        }
+
+        $data = [
+            'class' => $exception::class,
+            'code' => $exception->getCode(),
+            'message' => $this->redactString($exception->getMessage(), $secrets),
+            'file' => $exception->getFile().':'.$exception->getLine(),
+            'trace' => $traceLines,
+        ];
+
+        if ($exception->getPrevious() !== null && $depth < 3) {
+            $data['previous'] = $this->redactThrowable($exception->getPrevious(), $secrets, $depth + 1);
+        }
+
+        return $data;
+    }
+
+    /**
+     * @param  list<string>  $secrets
+     */
     private function redactString(string $value, array $secrets): string
     {
         foreach ($secrets as $secret) {
             $value = str_replace($secret, '[REDACTED]', $value);
         }
 
-        return $value;
+        return (string) preg_replace(self::DATA_URI_BASE64_PATTERN, '[REDACTED_IMAGE_DATA_URI]', $value);
     }
 
     /**

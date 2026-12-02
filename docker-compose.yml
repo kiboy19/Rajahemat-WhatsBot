@@ -3,7 +3,7 @@ services:
     image: nginx:1.27-alpine
     restart: unless-stopped
     ports:
-      - "${APP_HTTP_PORT:-8080}:80"
+      - "${APP_HTTP_BIND:-127.0.0.1}:${APP_HTTP_PORT:-8080}:80"
     volumes:
       - ./public:/var/www/html/public:ro
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
@@ -88,6 +88,7 @@ services:
     image: devlikeapro/waha:2026.6.1
     restart: unless-stopped
     environment:
+      WAHA_BASE_URL: "http://waha:3000"
       WHATSAPP_DEFAULT_ENGINE: "${WAHA_DEFAULT_ENGINE:-GOWS}"
       WAHA_API_KEY: "${WAHA_API_KEY}"
       WHATSAPP_HOOK_URL: "http://nginx:8081/internal/webhooks/waha"

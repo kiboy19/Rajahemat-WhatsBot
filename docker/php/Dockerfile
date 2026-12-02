@@ -24,13 +24,19 @@ RUN apk add --no-cache \
  && docker-php-ext-enable redis \
  && apk del $PHPIZE_DEPS
 
+RUN printf "zend.exception_ignore_args = On\nexpose_php = Off\n" > /usr/local/etc/php/conf.d/99-security.ini
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 WORKDIR /var/www/html
 
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-scripts --prefer-dist --optimize-autoloader
+
 COPY . /var/www/html
 
-RUN chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
+RUN composer dump-autoload --no-dev --optimize --no-interaction \
+ && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
 USER www-data
 

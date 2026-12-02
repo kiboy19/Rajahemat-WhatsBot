@@ -221,4 +221,82 @@ class WahaPayloadNormalizerTest extends TestCase
         $this->assertSame('http://waha:3000/api/files/abc.jpg', $mediaMsg->mediaUrl);
         $this->assertSame('image/jpeg', $mediaMsg->mediaMimeType);
     }
+
+    public function test_ignores_empty_from_me_non_jid_and_gows_noweb_protocol_or_reaction_events(): void
+    {
+        $normalizer = new WahaPayloadNormalizer;
+
+        // fromMe with empty from/to
+        $emptyFromMe = $normalizer->normalize([
+            'event' => 'message.any',
+            'session' => 'rajahemat_cs_1',
+            'payload' => [
+                'id' => 'true_empty_1',
+                'from' => '',
+                'to' => '',
+                'fromMe' => true,
+            ],
+        ]);
+        $this->assertTrue($emptyFromMe->isIgnored);
+        $this->assertSame('malformed_payload', $emptyFromMe->ignoreReason);
+
+        // Non-JID chatId (missing @)
+        $nonJid = $normalizer->normalize([
+            'event' => 'message',
+            'session' => 'rajahemat_cs_1',
+            'payload' => [
+                'id' => 'bad_jid_1',
+                'from' => 'not-a-valid-jid',
+                'fromMe' => false,
+                'body' => 'Hi',
+            ],
+        ]);
+        $this->assertTrue($nonJid->isIgnored);
+        $this->assertSame('malformed_payload', $nonJid->ignoreReason);
+
+        // Non-numeric local part on @c.us must not fabricate phoneE164
+        $nonNumericPhone = $normalizer->normalize([
+            'event' => 'message',
+            'session' => 'rajahemat_cs_1',
+            'payload' => [
+                'id' => 'non_num_1',
+                'from' => 'abc123@c.us',
+                'fromMe' => false,
+                'body' => 'Hi',
+            ],
+        ]);
+        $this->assertNull($nonNumericPhone->phoneE164);
+
+        // GOWS reactionMessage
+        $gowsReaction = $normalizer->normalize([
+            'event' => 'message',
+            'session' => 'rajahemat_cs_1',
+            'payload' => [
+                'id' => 'gows_rx_1',
+                'from' => '62812@c.us',
+                'fromMe' => false,
+                '_data' => [
+                    'Message' => ['reactionMessage' => ['text' => '👍']],
+                ],
+            ],
+        ]);
+        $this->assertTrue($gowsReaction->isIgnored);
+        $this->assertSame('system_event', $gowsReaction->ignoreReason);
+
+        // NOWEB protocolMessage / messageStubType
+        $nowebProtocol = $normalizer->normalize([
+            'event' => 'message',
+            'session' => 'rajahemat_cs_1',
+            'payload' => [
+                'id' => 'noweb_proto_1',
+                'from' => '62812@c.us',
+                'fromMe' => false,
+                '_data' => [
+                    'message' => ['protocolMessage' => ['type' => 'REVOKE']],
+                ],
+            ],
+        ]);
+        $this->assertTrue($nowebProtocol->isIgnored);
+        $this->assertSame('system_event', $nowebProtocol->ignoreReason);
+    }
 }

@@ -48,4 +48,42 @@ class WahaLogRedactorTest extends TestCase
         $this->assertSame('[REDACTED]', $redacted->context['nested']['authorization']);
         $this->assertSame('rajahemat_cs_1', $redacted->context['nested']['safe_field']);
     }
+
+    public function test_redacts_secrets_and_inline_base64_inside_exception_object_and_extra(): void
+    {
+        config([
+            'waha.api_key' => 'secret-api-key-777',
+            'waha.webhook_hmac_secret' => 'secret-hmac-888',
+        ]);
+
+        $exception = (static function (string $leakedKey): \RuntimeException {
+            return new \RuntimeException(
+                "Crash with {$leakedKey} and data:image/png;base64,iVBORw0KGgoAAAANSUhEUg=="
+            );
+        })('secret-api-key-777');
+
+        $redactor = new WahaLogRedactor;
+        $record = new LogRecord(
+            datetime: new DateTimeImmutable,
+            channel: 'testing',
+            level: Level::Error,
+            message: 'Unhandled failure',
+            context: [
+                'exception' => $exception,
+                'text' => 'Isi pesan pelanggan',
+            ],
+            extra: [
+                'raw_secret' => 'secret-hmac-888',
+            ],
+        );
+
+        $redacted = $redactor->redact($record);
+        $serialized = json_encode([$redacted->message, $redacted->context, $redacted->extra], JSON_THROW_ON_ERROR);
+
+        $this->assertStringNotContainsString('secret-api-key-777', $serialized);
+        $this->assertStringNotContainsString('secret-hmac-888', $serialized);
+        $this->assertStringNotContainsString('iVBORw0KGgoAAAANSUhEUg==', $serialized);
+        $this->assertSame('[REDACTED]', $redacted->context['text']);
+        $this->assertIsArray($redacted->context['exception']);
+    }
 }

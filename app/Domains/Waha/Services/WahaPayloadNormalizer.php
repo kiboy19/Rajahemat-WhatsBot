@@ -125,11 +125,11 @@ class WahaPayloadNormalizer
     ): NormalizedWahaEvent {
         $fromMe = (bool) ($payload['fromMe'] ?? false);
         $messageId = $this->extractMessageId($payload);
-        $chatId = $fromMe
-            ? (is_string($payload['to'] ?? null) && $payload['to'] !== '' ? $payload['to'] : (is_string($payload['from'] ?? null) ? $payload['from'] : null))
-            : (is_string($payload['from'] ?? null) && $payload['from'] !== '' ? $payload['from'] : null);
+        $to = is_string($payload['to'] ?? null) ? trim($payload['to']) : '';
+        $from = is_string($payload['from'] ?? null) ? trim($payload['from']) : '';
+        $chatId = $fromMe ? ($to !== '' ? $to : $from) : $from;
 
-        if ($sessionName === '' || $messageId === null || $chatId === null) {
+        if ($sessionName === '' || $messageId === null || $chatId === '' || ! str_contains($chatId, '@')) {
             return $this->ignored($eventType, $sessionName, 'malformed_msg|'.json_encode($payload), $timestampUtc, 'malformed_payload');
         }
 
@@ -197,8 +197,22 @@ class WahaPayloadNormalizer
             return 'newsletter_channel';
         }
 
-        $type = strtolower((string) ($payload['_data']['type'] ?? $payload['type'] ?? ''));
+        $type = strtolower((string) ($payload['_data']['type'] ?? $payload['_data']['Info']['Type'] ?? $payload['type'] ?? ''));
         if (in_array($type, ['protocol', 'revoked', 'reaction', 'e2e_notification', 'notification_template'], true)) {
+            return 'system_event';
+        }
+
+        // GOWS (_data.Message) and NOWEB (_data.message / _data.messageStubType) protocol & reaction shapes
+        $gowsMessage = is_array($payload['_data']['Message'] ?? null) ? $payload['_data']['Message'] : [];
+        $nowebMessage = is_array($payload['_data']['message'] ?? null) ? $payload['_data']['message'] : [];
+
+        if (
+            isset($gowsMessage['protocolMessage'])
+            || isset($gowsMessage['reactionMessage'])
+            || isset($nowebMessage['protocolMessage'])
+            || isset($nowebMessage['reactionMessage'])
+            || isset($payload['_data']['messageStubType'])
+        ) {
             return 'system_event';
         }
 
@@ -234,9 +248,9 @@ class WahaPayloadNormalizer
             return null;
         }
 
-        $digits = preg_replace('/\D+/', '', explode(':', $local)[0]);
+        $userPart = explode(':', $local)[0];
 
-        return ($digits !== null && $digits !== '') ? '+'.$digits : null;
+        return ($userPart !== '' && ctype_digit($userPart)) ? '+'.$userPart : null;
     }
 
     private function parseTimestamp(mixed $raw): CarbonImmutable
