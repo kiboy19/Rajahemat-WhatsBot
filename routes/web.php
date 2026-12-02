@@ -1,5 +1,6 @@
 <?php
 
+use App\Domains\Inbox\Http\Controllers\InboxController;
 use App\Domains\Media\Http\Controllers\MediaController;
 use App\Domains\Waha\Http\Controllers\WhatsappAccountController;
 use App\Http\Controllers\AuthController;
@@ -32,4 +33,10 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/accounts/{account}/verify', [WhatsappAccountController::class, 'verify'])->name('accounts.verify');
     Route::post('/accounts/{account}/logout', [WhatsappAccountController::class, 'logout'])->name('accounts.logout');
     Route::put('/accounts/{account}/admins', [WhatsappAccountController::class, 'syncAdmins'])->name('accounts.admins.sync');
+
+    Route::get('/inbox', [InboxController::class, 'index'])->name('inbox.index');
+    Route::get('/inbox/{conversation}', [InboxController::class, 'index'])->name('inbox.show');
+    Route::post('/inbox/{conversation}/takeover', [InboxController::class, 'takeover'])->name('inbox.takeover');
+    Route::post('/inbox/{conversation}/release', [InboxController::class, 'release'])->name('inbox.release');
+    Route::post('/inbox/{conversation}/messages', [InboxController::class, 'sendMessage'])->name('inbox.messages.store');
 });
