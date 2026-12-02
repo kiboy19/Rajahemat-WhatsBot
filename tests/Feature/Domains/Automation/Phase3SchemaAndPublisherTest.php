@@ -2,7 +2,10 @@
 
 namespace Tests\Feature\Domains\Automation;
 
+use App\Domains\Automation\Services\AccountConfigPublisher;
+use App\Domains\Automation\Services\AccountConfigValidator;
 use App\Models\AccountConfigSnapshot;
+use App\Models\AuditLog;
 use App\Models\BusinessHour;
 use App\Models\CatalogItem;
 use App\Models\Holiday;
@@ -96,5 +99,97 @@ class Phase3SchemaAndPublisherTest extends TestCase
             'published_by_user_id' => $owner->id,
             'published_at' => now('UTC'),
         ]);
+    }
+
+    public function test_validator_rejects_zero_shifts_overlapping_shifts_menu_cycles_and_reserved_keywords(): void
+    {
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+        $validator = app(AccountConfigValidator::class);
+
+        // 0 shifts + 0 root menu
+        $errors = $validator->validate($account);
+        $this->assertNotEmpty($errors);
+
+        // Add overlapping shifts on Monday
+        BusinessHour::create(['whatsapp_account_id' => $account->id, 'day_of_week' => 1, 'start_time' => '09:00:00', 'end_time' => '13:00:00', 'is_active' => true]);
+        BusinessHour::create(['whatsapp_account_id' => $account->id, 'day_of_week' => 1, 'start_time' => '12:00:00', 'end_time' => '17:00:00', 'is_active' => true]);
+
+        // Add root + cyclic children + duplicate option key
+        $root = MenuNode::create(['whatsapp_account_id' => $account->id, 'title' => 'Root', 'action_type' => MenuNode::ACTION_SUBMENU, 'is_root' => true, 'is_active' => true]);
+        $childA = MenuNode::create(['whatsapp_account_id' => $account->id, 'parent_id' => $root->id, 'option_key' => '1', 'title' => 'A', 'action_type' => MenuNode::ACTION_SUBMENU, 'is_active' => true]);
+        $childB = MenuNode::create(['whatsapp_account_id' => $account->id, 'parent_id' => $childA->id, 'option_key' => '1', 'title' => 'B', 'action_type' => MenuNode::ACTION_SUBMENU, 'is_active' => true]);
+        $childA->update(['parent_id' => $childB->id]); // cycle A <-> B!
+        MenuNode::create(['whatsapp_account_id' => $account->id, 'parent_id' => $root->id, 'option_key' => '2', 'title' => 'Dup 1', 'action_type' => MenuNode::ACTION_STATIC_REPLY, 'body_template' => 'Hi', 'is_active' => true]);
+        MenuNode::create(['whatsapp_account_id' => $account->id, 'parent_id' => $root->id, 'option_key' => '2', 'title' => 'Dup 2', 'action_type' => MenuNode::ACTION_STATIC_REPLY, 'body_template' => 'Hi', 'is_active' => true]);
+
+        // Inactive catalog item referenced by menu
+        $inactiveItem = CatalogItem::create([
+            'whatsapp_account_id' => $account->id,
+            'category' => 'Promo',
+            'name' => 'Nonaktif',
+            'short_description' => 'Desc',
+            'is_active' => false,
+        ]);
+        MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'parent_id' => $root->id,
+            'option_key' => '3',
+            'title' => 'Item Nonaktif',
+            'action_type' => MenuNode::ACTION_SHOW_CATALOG_ITEM,
+            'target_catalog_item_id' => $inactiveItem->id,
+            'is_active' => true,
+        ]);
+
+        // Reserved system keyword collision
+        KeywordRule::create([
+            'whatsapp_account_id' => $account->id,
+            'normalized_keyword' => 'stop',
+            'match_type' => KeywordRule::MATCH_EXACT,
+            'priority' => 1,
+            'action_type' => KeywordRule::ACTION_STATIC_REPLY,
+            'response_text' => 'Custom',
+            'is_active' => true,
+        ]);
+
+        $joined = implode("\n", $validator->validate($account));
+        $this->assertStringContainsString('tumpang tindih', $joined);
+        $this->assertStringContainsString('siklus', $joined);
+        $this->assertStringContainsString('ganda', $joined);
+        $this->assertStringContainsString('tidak aktif', $joined);
+        $this->assertStringContainsString('perintah sistem', $joined);
+    }
+
+    public function test_publisher_creates_immutable_snapshot_and_draft_edits_do_not_affect_published_snapshot(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+
+        BusinessHour::create(['whatsapp_account_id' => $account->id, 'day_of_week' => 1, 'start_time' => '09:00:00', 'end_time' => '17:00:00', 'is_active' => true]);
+        $root = MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'title' => 'Menu Utama V1',
+            'body_template' => 'Halo Rajahemat',
+            'action_type' => MenuNode::ACTION_SUBMENU,
+            'is_root' => true,
+            'is_active' => true,
+        ]);
+
+        $publisher = app(AccountConfigPublisher::class);
+        $this->assertTrue($publisher->hasUnpublishedChanges($account));
+
+        $snapshot = $publisher->publish($owner, $account);
+        $account->refresh();
+
+        $this->assertSame(1, $snapshot->version);
+        $this->assertSame($snapshot->id, $account->active_config_snapshot_id);
+        $this->assertFalse($publisher->hasUnpublishedChanges($account));
+        $this->assertTrue(AuditLog::where('action', 'config.published')->exists());
+
+        // Mutate draft WITHOUT publishing -> live snapshot MUST stay untouched (R-12)
+        $root->update(['title' => 'Menu Draf Belum Terbit']);
+        $this->assertTrue($publisher->hasUnpublishedChanges($account));
+
+        $livePayload = $publisher->getActiveSnapshotPayload($account);
+        $this->assertSame('Menu Utama V1', $livePayload['menu_nodes'][0]['title']);
     }
 }
