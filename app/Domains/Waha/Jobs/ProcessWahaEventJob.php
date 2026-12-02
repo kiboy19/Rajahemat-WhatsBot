@@ -2,6 +2,7 @@
 
 namespace App\Domains\Waha\Jobs;
 
+use App\Domains\Inbox\Services\InboundEventHandler;
 use App\Domains\Waha\Data\NormalizedWahaEvent;
 use App\Models\WebhookEvent;
 use Illuminate\Bus\Queueable;
@@ -21,14 +22,12 @@ class ProcessWahaEventJob implements ShouldQueue
         public readonly NormalizedWahaEvent $event,
     ) {}
 
-    public function handle(): void
+    public function handle(InboundEventHandler $handler): void
     {
-        // Phase 2 & 3 will wire Inbox persistence, @lid resolution, and 7-stage Auto-Reply here.
-        WebhookEvent::query()
-            ->whereKey($this->webhookEventId)
-            ->update([
-                'processing_status' => WebhookEvent::STATUS_PROCESSED,
-                'processed_at' => now('UTC'),
-            ]);
+        $status = $handler->handle($this->webhookEventId, $this->event);
+
+        if ($status === WebhookEvent::STATUS_DEFERRED_ACK && $this->attempts() < $this->tries) {
+            $this->release(3);
+        }
     }
 }
