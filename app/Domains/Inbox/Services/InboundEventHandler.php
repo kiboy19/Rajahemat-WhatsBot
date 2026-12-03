@@ -2,6 +2,8 @@
 
 namespace App\Domains\Inbox\Services;
 
+use App\Domains\Automation\Jobs\SendBotReplyJob;
+use App\Domains\Automation\Services\AutoReplyEngine;
 use App\Domains\Media\Services\PrivateMediaService;
 use App\Domains\Waha\Data\NormalizedWahaEvent;
 use App\Domains\Waha\Services\WhatsappAccountSessionService;
@@ -27,6 +29,7 @@ class InboundEventHandler
         private readonly ContactResolverService $contactResolver,
         private readonly PrivateMediaService $mediaService,
         private readonly WhatsappAccountSessionService $sessionService,
+        private readonly AutoReplyEngine $autoReplyEngine,
     ) {}
 
     public function handle(int $webhookEventId, NormalizedWahaEvent $event): string
@@ -135,7 +138,8 @@ class InboundEventHandler
     ): string {
         $contact = $this->contactResolver->resolveForEvent($account, $event);
 
-        Cache::lock("lock:conv:{$account->id}:{$contact->id}", 30)->block(10, function () use ($account, $contact, $event): void {
+        $decision = null;
+        Cache::lock("lock:conv:{$account->id}:{$contact->id}", 30)->block(10, function () use ($account, $contact, $event, &$decision): void {
             if ($event->providerMessageId !== null) {
                 $existingMessage = Message::query()
                     ->where('whatsapp_account_id', $account->id)
@@ -174,7 +178,7 @@ class InboundEventHandler
                 }
             }
 
-            Message::create([
+            $createdMessage = Message::create([
                 'conversation_id' => $conversation->id,
                 'whatsapp_account_id' => $account->id,
                 'direction' => $event->fromMe ? Message::DIRECTION_OUTBOUND : Message::DIRECTION_INBOUND,
@@ -199,7 +203,27 @@ class InboundEventHandler
             }
 
             $conversation->update($conversationUpdate);
+
+            // Only inbound customer messages trigger 7-stage Auto-Reply (never fromMe echoes!).
+            // Defer job dispatch until after lock release to avoid sync-queue lock re-entrancy deadlocks.
+            if (! $event->fromMe) {
+                $decision = $this->autoReplyEngine->evaluateAndQueue(
+                    $account,
+                    $contact,
+                    $conversation->fresh(),
+                    $createdMessage,
+                    deferDispatch: true,
+                );
+            }
         });
+
+        if ($decision?->outboundMessageId !== null && $decision->dispatchModeVersion !== null) {
+            SendBotReplyJob::dispatch(
+                $decision->outboundMessageId,
+                $decision->dispatchModeVersion,
+                $decision->dispatchAllowInAdminMode,
+            )->onQueue('inbound');
+        }
 
         return $this->markWebhook($webhookEventId, WebhookEvent::STATUS_PROCESSED);
     }

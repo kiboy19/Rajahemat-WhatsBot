@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Head, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { AppLayout } from '../../layouts/AppLayout';
 import { formatWibTime, type WhatsappAccountItem } from '../../types';
 
@@ -196,6 +196,18 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
                                     Konfirmasi & Aktifkan Nomor
                                 </button>
                             )}
+                            <Link
+                                href={`/accounts/${account.id}/bot-config`}
+                                className="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-medium hover:bg-emerald-100"
+                            >
+                                Atur Bot & Menu
+                            </Link>
+                            <Link
+                                href={`/accounts/${account.id}/catalog`}
+                                className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 text-xs font-medium hover:bg-slate-100"
+                            >
+                                Katalog Produk
+                            </Link>
                             <button
                                 type="button"
                                 onClick={() => {

@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Domains\Automation\Contracts\OptOutCommandHandlerInterface;
+use App\Domains\Automation\Services\DefaultOptOutCommandHandler;
 use App\Domains\Waha\Contracts\WahaGatewayInterface;
 use App\Domains\Waha\Services\WahaHttpClient;
 use Illuminate\Support\ServiceProvider;
@@ -21,6 +23,8 @@ class AppServiceProvider extends ServiceProvider
                 timeout: (int) config('waha.timeout', 25),
             );
         });
+
+        $this->app->bind(OptOutCommandHandlerInterface::class, DefaultOptOutCommandHandler::class);
     }
 
     /**

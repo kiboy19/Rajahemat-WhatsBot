@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -71,6 +72,41 @@ class WhatsappAccount extends Model
     public function conversations(): HasMany
     {
         return $this->hasMany(Conversation::class);
+    }
+
+    public function activeConfigSnapshot(): BelongsTo
+    {
+        return $this->belongsTo(AccountConfigSnapshot::class, 'active_config_snapshot_id');
+    }
+
+    public function configSnapshots(): HasMany
+    {
+        return $this->hasMany(AccountConfigSnapshot::class);
+    }
+
+    public function businessHours(): HasMany
+    {
+        return $this->hasMany(BusinessHour::class);
+    }
+
+    public function holidays(): HasMany
+    {
+        return $this->hasMany(Holiday::class);
+    }
+
+    public function catalogItems(): HasMany
+    {
+        return $this->hasMany(CatalogItem::class);
+    }
+
+    public function menuNodes(): HasMany
+    {
+        return $this->hasMany(MenuNode::class);
+    }
+
+    public function keywordRules(): HasMany
+    {
+        return $this->hasMany(KeywordRule::class);
     }
 
     public function canSendOutbound(): bool
