@@ -15,7 +15,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -74,29 +76,48 @@ class CampaignController extends Controller
                 'connection_status' => $a->connection_status,
             ]);
 
-        $optedInContacts = Contact::query()
-            ->whereHas('consent', static fn ($q) => $q->where('status', ContactConsent::STATUS_OPTED_IN))
-            ->orderBy('whatsapp_account_id')
-            ->orderBy('display_name')
-            ->limit(500)
-            ->get(['id', 'whatsapp_account_id', 'display_name', 'phone_e164', 'external_chat_id', 'tags']);
-
-        $tagsByAccount = [];
-        foreach ($optedInContacts as $c) {
-            foreach ($c->tags ?? [] as $t) {
-                $tagsByAccount[$c->whatsapp_account_id][$t] = true;
-            }
-        }
+        $optedInContacts = collect();
         $normalizedTagsByAccount = [];
-        foreach ($tagsByAccount as $accId => $tagMap) {
-            $keys = array_keys($tagMap);
+
+        foreach ($accounts as $acc) {
+            $accContacts = Contact::query()
+                ->where('whatsapp_account_id', $acc['id'])
+                ->whereHas('consent', static fn ($q) => $q
+                    ->where('whatsapp_account_id', $acc['id'])
+                    ->where('status', ContactConsent::STATUS_OPTED_IN))
+                ->orderBy('display_name')
+                ->orderBy('id')
+                ->limit(200)
+                ->get(['id', 'whatsapp_account_id', 'display_name', 'phone_e164', 'external_chat_id', 'tags']);
+
+            $optedInContacts = $optedInContacts->merge($accContacts);
+
+            $tagSet = [];
+            Contact::query()
+                ->where('whatsapp_account_id', $acc['id'])
+                ->whereHas('consent', static fn ($q) => $q
+                    ->where('whatsapp_account_id', $acc['id'])
+                    ->where('status', ContactConsent::STATUS_OPTED_IN))
+                ->whereNotNull('tags')
+                ->select(['tags'])
+                ->chunk(500, static function ($chunk) use (&$tagSet): void {
+                    foreach ($chunk as $row) {
+                        foreach ($row->tags ?? [] as $t) {
+                            $tagSet[$t] = true;
+                        }
+                    }
+                });
+
+            $keys = array_keys($tagSet);
             sort($keys);
-            $normalizedTagsByAccount[$accId] = $keys;
+            if ($keys !== []) {
+                $normalizedTagsByAccount[$acc['id']] = $keys;
+            }
         }
 
         return Inertia::render('Campaigns/Create', [
             'accounts' => $accounts,
-            'optedInContacts' => $optedInContacts,
+            'optedInContacts' => $optedInContacts->values(),
             'tagsByAccount' => $normalizedTagsByAccount,
         ]);
     }
@@ -154,34 +175,72 @@ class CampaignController extends Controller
             'all_opted_in' => (bool) ($data['all_opted_in'] ?? false),
         ];
 
-        $campaign = $this->lifecycle->createDraft(
-            actor: $request->user(),
-            account: $account,
-            input: [
-                'name' => $data['name'],
-                'content_type' => $data['content_type'],
-                'body_snapshot' => $data['body_snapshot'] ?? null,
-                'audience_filter_snapshot' => $filter,
-            ],
-            image: $request->file('image'),
-        );
+        $confirmNow = (bool) ($data['confirm_now'] ?? false);
+        $scheduledUtc = null;
+        $expiresUtc = null;
 
-        if ((bool) ($data['confirm_now'] ?? false)) {
+        if ($confirmNow) {
             $sendMode = $data['send_mode'] ?? 'now';
             $scheduledUtc = $sendMode === 'scheduled' ? $this->parseWibToUtc($data['scheduled_at_wib'] ?? null, 'scheduled_at_wib') : null;
             if ($sendMode === 'scheduled' && $scheduledUtc === null) {
                 throw ValidationException::withMessages(['scheduled_at_wib' => 'Tanggal & jam jadwal WIB wajib diisi.']);
             }
             $expiresUtc = $this->parseWibToUtc($data['expires_at_wib'] ?? null, 'expires_at_wib');
+        }
 
-            $campaign = $this->lifecycle->confirm(
-                actor: $request->user(),
-                campaign: $campaign,
-                scheduledAtUtc: $scheduledUtc,
-                expiresAtUtc: $expiresUtc,
-                ipAddress: $request->ip(),
-            );
+        $storedMediaDisk = null;
+        $storedMediaPath = null;
 
+        try {
+            $campaign = DB::transaction(function () use (
+                $request,
+                $account,
+                $data,
+                $filter,
+                $confirmNow,
+                $scheduledUtc,
+                $expiresUtc,
+                &$storedMediaDisk,
+                &$storedMediaPath,
+            ): Campaign {
+                $draft = $this->lifecycle->createDraft(
+                    actor: $request->user(),
+                    account: $account,
+                    input: [
+                        'name' => $data['name'],
+                        'content_type' => $data['content_type'],
+                        'body_snapshot' => $data['body_snapshot'] ?? null,
+                        'audience_filter_snapshot' => $filter,
+                    ],
+                    image: $request->file('image'),
+                );
+
+                if ($draft->mediaAsset !== null) {
+                    $storedMediaDisk = $draft->mediaAsset->disk;
+                    $storedMediaPath = $draft->mediaAsset->storage_path;
+                }
+
+                if (! $confirmNow) {
+                    return $draft;
+                }
+
+                return $this->lifecycle->confirm(
+                    actor: $request->user(),
+                    campaign: $draft,
+                    scheduledAtUtc: $scheduledUtc,
+                    expiresAtUtc: $expiresUtc,
+                    ipAddress: $request->ip(),
+                );
+            });
+        } catch (Throwable $e) {
+            if ($storedMediaDisk !== null && $storedMediaPath !== null) {
+                Storage::disk($storedMediaDisk)->delete($storedMediaPath);
+            }
+
+            throw $e;
+        }
+
+        if ($confirmNow) {
             if ($campaign->status === Campaign::STATUS_QUEUED) {
                 $this->orchestrator->promoteNextQueuedForAccount($account);
             }

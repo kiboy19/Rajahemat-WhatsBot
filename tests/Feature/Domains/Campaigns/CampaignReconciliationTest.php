@@ -224,5 +224,19 @@ class CampaignReconciliationTest extends TestCase
         $this->assertSame(CampaignRecipient::STATUS_CONFIRMED, $marked->status);
         $this->assertSame(Campaign::STATUS_COMPLETED, $campaign->fresh()->status);
         $this->assertSame(2, AuditLog::where('action', 'campaign.recipient_reconciled_manual')->count());
+
+        // Cannot retry needs_review on a cancelled campaign; paused campaign resets recipient to paused
+        $marked->update(['status' => CampaignRecipient::STATUS_NEEDS_REVIEW]);
+        $campaign->update(['status' => Campaign::STATUS_CANCELLED]);
+        try {
+            $service->resolveManually($owner, $marked->fresh(), 'retry', 'Coba ulangi setelah batal');
+            $this->fail('Expected ValidationException when retrying on cancelled campaign.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('campaign', $e->errors());
+        }
+
+        $campaign->update(['status' => Campaign::STATUS_PAUSED]);
+        $pausedRec = $service->resolveManually($owner, $marked->fresh(), 'retry', 'Ulangi saat kampanye dijeda');
+        $this->assertSame(CampaignRecipient::STATUS_PAUSED, $pausedRec->status);
     }
 }

@@ -180,6 +180,78 @@ class CampaignExecutionAndAckTest extends TestCase
         Queue::assertPushedOn('broadcast', ProcessCampaignNextRecipientJob::class);
     }
 
+    public function test_r11_early_echo_via_inbound_handler_restores_inbox_preview_and_clears_media_placeholder(): void
+    {
+        Queue::fake();
+        Storage::fake('private_media');
+        $png = UploadedFile::fake()->image('promo.png', 100, 100);
+        [, $account, $camp, $c1] = $this->createRunningCampaign(Campaign::CONTENT_IMAGE, $png);
+
+        $oldTs = CarbonImmutable::now('UTC')->subHours(2);
+        $conv = Conversation::create([
+            'whatsapp_account_id' => $account->id,
+            'contact_id' => $c1->id,
+            'mode' => Conversation::MODE_ADMIN,
+            'mode_version' => 2,
+            'last_message_at' => $oldTs,
+            'last_message_preview' => 'Pertanyaan asli pelanggan',
+            'unread_count' => 1,
+        ]);
+        Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_INBOUND,
+            'sender_type' => Message::SENDER_CUSTOMER,
+            'body' => 'Pertanyaan asli pelanggan',
+            'delivery_status' => Message::STATUS_DELIVERED,
+            'provider_timestamp' => $oldTs,
+            'created_at' => $oldTs,
+        ]);
+
+        // Real R-11 sequence: message.any (fromMe=true, hasMedia=true) arrives via webhook FIRST
+        $echoTs = CarbonImmutable::now('UTC');
+        $wh = WebhookEvent::create([
+            'whatsapp_account_id' => $account->id,
+            'waha_session_name' => $account->waha_session_name,
+            'event_type' => 'message.any',
+            'dedup_key' => hash('sha256', 'r11_camp_img_echo'),
+            'processing_status' => WebhookEvent::STATUS_RECEIVED,
+            'received_at' => $echoTs,
+        ]);
+        app(InboundEventHandler::class)->handle($wh->id, new NormalizedWahaEvent(
+            eventType: 'message.any',
+            sessionName: $account->waha_session_name,
+            dedupKey: $wh->dedup_key,
+            providerMessageId: 'camp_waha_r11_live',
+            externalChatId: $c1->external_chat_id,
+            externalLid: null,
+            phoneE164: $c1->phone_e164,
+            fromMe: true,
+            body: 'Promo spesial hari ini!',
+            hasMedia: true,
+            mediaUrl: null,
+            mediaMimeType: 'image/png',
+            ackLevel: null,
+            sessionStatus: null,
+            providerTimestampUtc: $echoTs,
+            isIgnored: false,
+            ignoreReason: null,
+        ));
+
+        // Now ProcessCampaignNextRecipientJob returns HTTP 200 with same providerMessageId
+        $gateway = $this->fakeGateway(fn (): WahaSendResult => new WahaSendResult('camp_waha_r11_live'));
+        (new ProcessCampaignNextRecipientJob($camp->id))
+            ->handle($gateway, app(PrivateMediaService::class), app(CampaignLifecycleService::class));
+
+        $mergedMsg = Message::where('provider_message_id', 'camp_waha_r11_live')->firstOrFail();
+        $this->assertNull($mergedMsg->media_placeholder);
+
+        // Conversation preview & timestamp MUST be restored back to customer's original message!
+        $conv->refresh();
+        $this->assertSame('Pertanyaan asli pelanggan', $conv->last_message_preview);
+        $this->assertSame($oldTs->getTimestamp(), $conv->last_message_at->getTimestamp());
+    }
+
     public function test_r05_pre_send_opt_out_skips_recipient_without_calling_waha_and_chains_immediately(): void
     {
         Queue::fake();

@@ -84,19 +84,29 @@ class ContactController extends Controller
             'revoked_at' => $c->consent?->revoked_at?->toIso8601String(),
         ]);
 
-        // Candidate phone targets for @lid merge dropdown
-        $mergeTargets = Contact::query()
-            ->where('identity_needs_review', false)
-            ->whereNotNull('phone_e164')
-            ->when($accountId !== null, static fn ($q) => $q->where('whatsapp_account_id', $accountId))
-            ->orderBy('phone_e164')
-            ->limit(200)
-            ->get(['id', 'whatsapp_account_id', 'phone_e164', 'display_name']);
+        // Candidate phone targets per account represented by @lid contacts (prevents cross-account starvation)
+        $lidAccountIds = $contacts
+            ->where('identity_needs_review', true)
+            ->pluck('whatsapp_account_id')
+            ->unique()
+            ->values();
+
+        $mergeTargets = collect();
+        foreach ($lidAccountIds as $lidAccId) {
+            $targetsForAcc = Contact::query()
+                ->where('whatsapp_account_id', $lidAccId)
+                ->where('identity_needs_review', false)
+                ->whereNotNull('phone_e164')
+                ->orderBy('phone_e164')
+                ->limit(200)
+                ->get(['id', 'whatsapp_account_id', 'phone_e164', 'display_name']);
+            $mergeTargets = $mergeTargets->merge($targetsForAcc);
+        }
 
         return Inertia::render('Contacts/Index', [
             'accounts' => $accounts,
             'contacts' => $contacts,
-            'mergeTargets' => $mergeTargets,
+            'mergeTargets' => $mergeTargets->values(),
             'filters' => [
                 'account_id' => $accountId,
                 'consent' => $consentFilter,
@@ -113,7 +123,7 @@ class ContactController extends Controller
 
         $data = $request->validate([
             'whatsapp_account_id' => ['required', 'integer', Rule::exists('whatsapp_accounts', 'id')],
-            'csv_file' => ['required', 'file', 'max:2048'],
+            'csv_file' => ['required', 'file', 'max:2048', 'extensions:csv,txt'],
             'mark_opted_in' => ['sometimes', 'boolean'],
         ]);
 

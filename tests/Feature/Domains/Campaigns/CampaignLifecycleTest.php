@@ -190,18 +190,28 @@ class CampaignLifecycleTest extends TestCase
         $this->assertSame(Campaign::STATUS_QUEUED, $camp->status);
         $this->assertSame(2, $camp->recipients()->where('status', CampaignRecipient::STATUS_PENDING)->count());
 
-        // Simulate completed_with_errors: 1 failed + 1 needs_review
+        // Simulate completed_with_errors: 1 failed (with stale provider_message_id/ack/submitted_at) + 1 needs_review
         $recipients = $camp->recipients()->orderBy('id')->get();
-        $recipients[0]->update(['status' => CampaignRecipient::STATUS_FAILED, 'last_error' => 'WAHA_HTTP_400']);
+        $recipients[0]->update([
+            'status' => CampaignRecipient::STATUS_FAILED,
+            'last_error' => 'WAHA ACK error (-1)',
+            'provider_message_id' => 'stale_failed_msg_1',
+            'ack_level' => -1,
+            'submitted_at' => now('UTC')->subMinute(),
+        ]);
         $recipients[1]->update(['status' => CampaignRecipient::STATUS_NEEDS_REVIEW, 'last_error' => 'AMBIGUOUS_TIMEOUT']);
         $camp->update(['status' => Campaign::STATUS_RUNNING]);
         $camp = $service->recalculateStatus($camp);
         $this->assertSame(Campaign::STATUS_COMPLETED_WITH_ERRORS, $camp->status);
 
-        // Retry failed -> ONLY failed resets to pending; needs_review stays needs_review!
+        // Retry failed -> ONLY failed resets to pending AND clears stale provider_message_id/ack/submitted_at
         $retried = $service->retryFailed($owner, $camp);
         $this->assertSame(Campaign::STATUS_QUEUED, $retried->status);
-        $this->assertSame(CampaignRecipient::STATUS_PENDING, $recipients[0]->fresh()->status);
+        $retriedRec = $recipients[0]->fresh();
+        $this->assertSame(CampaignRecipient::STATUS_PENDING, $retriedRec->status);
+        $this->assertNull($retriedRec->provider_message_id);
+        $this->assertNull($retriedRec->ack_level);
+        $this->assertNull($retriedRec->submitted_at);
         $this->assertSame(CampaignRecipient::STATUS_NEEDS_REVIEW, $recipients[1]->fresh()->status);
 
         // Cancel -> pending moves to skipped_or_cancelled; needs_review untouched

@@ -10,6 +10,7 @@ use App\Models\ContactConsent;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class ContactCsvImportService
 {
@@ -20,8 +21,25 @@ class ContactCsvImportService
         bool $markOptedIn = true,
         ?string $ipAddress = null,
     ): CsvImportResult {
+        if (str_contains($csvContent, "\0")) {
+            throw ValidationException::withMessages([
+                'csv_file' => 'File CSV tidak valid (terdeteksi file biner). Gunakan file teks CSV UTF-8.',
+            ]);
+        }
+
         // Strip UTF-8 BOM if present
         $clean = preg_replace('/^\xEF\xBB\xBF/', '', $csvContent) ?? $csvContent;
+
+        if (! mb_check_encoding($clean, 'UTF-8')) {
+            $converted = mb_convert_encoding($clean, 'UTF-8', 'Windows-1252');
+            if (! is_string($converted) || ! mb_check_encoding($converted, 'UTF-8')) {
+                throw ValidationException::withMessages([
+                    'csv_file' => 'Encoding file CSV tidak dapat dibaca. Simpan ulang sebagai CSV UTF-8.',
+                ]);
+            }
+            $clean = $converted;
+        }
+
         $lines = preg_split('/\r\n|\r|\n/', trim($clean)) ?: [];
 
         if ($lines === [] || (count($lines) === 1 && trim($lines[0]) === '')) {

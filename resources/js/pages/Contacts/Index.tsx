@@ -310,9 +310,11 @@ export default function ContactsIndex({
                 </form>
             </div>
 
-            {pageErrors.note && (
-                <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700">
-                    {pageErrors.note}
+            {(pageErrors.target_contact_id || pageErrors.contact || pageErrors.csv_file) && (
+                <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 space-y-1">
+                    {pageErrors.target_contact_id && <div>{pageErrors.target_contact_id}</div>}
+                    {pageErrors.contact && <div>{pageErrors.contact}</div>}
+                    {pageErrors.csv_file && <div>{pageErrors.csv_file}</div>}
                 </div>
             )}
 
@@ -467,6 +469,7 @@ export default function ContactsIndex({
                             placeholder="vip, reseller, jakarta"
                             className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                         />
+                        {pageErrors.tags && <p className="text-xs text-rose-600">{pageErrors.tags}</p>}
                         <div className="flex justify-end gap-2">
                             <button
                                 type="button"
@@ -504,6 +507,7 @@ export default function ContactsIndex({
                                 <option value="opted_out">Opt-Out (Berhenti)</option>
                                 <option value="unknown">Belum Ada Izin</option>
                             </select>
+                            {pageErrors.status && <p className="text-xs text-rose-600 mt-1">{pageErrors.status}</p>}
                         </div>
                         <div>
                             <label className="block text-xs font-medium text-slate-600 mb-1">
@@ -520,6 +524,7 @@ export default function ContactsIndex({
                                 placeholder="Tuliskan bukti / alasan perubahan persetujuan..."
                                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                             />
+                            {pageErrors.note && <p className="text-xs text-rose-600 mt-1">{pageErrors.note}</p>}
                         </div>
                         <div className="flex justify-end gap-2">
                             <button

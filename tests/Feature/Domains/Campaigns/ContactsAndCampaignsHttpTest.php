@@ -226,4 +226,43 @@ class ContactsAndCampaignsHttpTest extends TestCase
             ->assertSessionHasNoErrors();
         $this->assertSame(CampaignRecipient::STATUS_CONFIRMED, $recipient->fresh()->status);
     }
+
+    public function test_failed_confirm_now_leaves_no_orphan_draft_or_media_and_binary_csv_is_rejected_cleanly(): void
+    {
+        Storage::fake('private_media');
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create([
+            'label' => 'CS 1',
+            'waha_session_name' => 'cs_1',
+            'connection_status' => WhatsappAccount::STATUS_WORKING,
+            'requires_manual_verification' => false,
+        ]);
+
+        // confirm_now with 0 eligible opted_in contacts -> validation error, 0 orphan campaigns, 0 orphan media files!
+        $img = UploadedFile::fake()->image('orphan.png', 80, 80);
+        $this->actingAs($owner)
+            ->post('/campaigns', [
+                'whatsapp_account_id' => $account->id,
+                'name' => 'Jangan Jadi Orphan',
+                'content_type' => Campaign::CONTENT_IMAGE,
+                'body_snapshot' => 'Halo',
+                'image' => $img,
+                'tags' => ['tidak-ada'],
+                'send_mode' => 'now',
+                'confirm_now' => true,
+            ])
+            ->assertSessionHasErrors('audience');
+
+        $this->assertSame(0, Campaign::count());
+        $this->assertSame([], Storage::disk('private_media')->allFiles());
+
+        // Binary (NUL-byte) CSV upload returns clean 422 validation error instead of PostgreSQL 500
+        $binaryCsv = UploadedFile::fake()->createWithContent('bad.csv', "PK\x03\x04\x00\x00binary_xlsx_payload");
+        $this->actingAs($owner)
+            ->post('/contacts/import', [
+                'whatsapp_account_id' => $account->id,
+                'csv_file' => $binaryCsv,
+            ])
+            ->assertSessionHasErrors('csv_file');
+    }
 }

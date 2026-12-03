@@ -20,6 +20,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Throwable;
 
 class ProcessCampaignNextRecipientJob implements ShouldQueue
@@ -230,74 +231,105 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
             return [true, $this->randomPacingDelay($guardAccount->broadcast_delay_min_sec, $guardAccount->broadcast_delay_max_sec)];
         }
 
-        // Persist submitted recipient + campaign message (with R-11 early echo merge, WITHOUT bumping inbox!)
-        DB::transaction(function () use ($guardCampaign, $guardAccount, $recipient, $result): void {
-            $now = now('UTC');
+        // Persist submitted recipient + campaign message inside conversation lock (R-11 safe, WITHOUT bumping inbox!)
+        Cache::lock("lock:conv:{$guardAccount->id}:{$recipient->contact_id}", 30)->block(10, function () use ($guardCampaign, $guardAccount, $recipient, $result): void {
+            DB::transaction(function () use ($guardCampaign, $guardAccount, $recipient, $result): void {
+                $now = now('UTC');
 
-            $conversation = Conversation::firstOrCreate(
-                [
-                    'whatsapp_account_id' => $guardAccount->id,
-                    'contact_id' => $recipient->contact_id,
-                ],
-                [
-                    'mode' => Conversation::MODE_BOT,
-                    'mode_version' => 1,
-                    'unread_count' => 0,
-                ],
-            );
+                $conversation = Conversation::firstOrCreate(
+                    [
+                        'whatsapp_account_id' => $guardAccount->id,
+                        'contact_id' => $recipient->contact_id,
+                    ],
+                    [
+                        'mode' => Conversation::MODE_BOT,
+                        'mode_version' => 1,
+                        'unread_count' => 0,
+                    ],
+                );
 
-            $earlyEcho = Message::query()
-                ->where('whatsapp_account_id', $guardAccount->id)
-                ->where('provider_message_id', $result->providerMessageId)
-                ->lockForUpdate()
-                ->first();
+                $earlyEcho = Message::query()
+                    ->where('whatsapp_account_id', $guardAccount->id)
+                    ->where('provider_message_id', $result->providerMessageId)
+                    ->lockForUpdate()
+                    ->first();
 
-            $recipientStatus = CampaignRecipient::STATUS_SUBMITTED;
-            $ackLevel = null;
-            $confirmedAt = null;
+                $recipientStatus = CampaignRecipient::STATUS_SUBMITTED;
+                $ackLevel = null;
+                $confirmedAt = null;
 
-            if ($earlyEcho !== null) {
-                $earlyEcho->update([
-                    'sender_type' => Message::SENDER_CAMPAIGN,
-                    'campaign_recipient_id' => $recipient->id,
-                    'body' => $guardCampaign->body_snapshot ?? $earlyEcho->body,
-                    'media_asset_id' => $guardCampaign->media_asset_id ?? $earlyEcho->media_asset_id,
-                ]);
+                if ($earlyEcho !== null) {
+                    $wasSystemExternal = $earlyEcho->sender_type === Message::SENDER_SYSTEM_EXTERNAL;
+                    $earlyEcho->update([
+                        'sender_type' => Message::SENDER_CAMPAIGN,
+                        'campaign_recipient_id' => $recipient->id,
+                        'body' => $guardCampaign->body_snapshot ?? $earlyEcho->body,
+                        'media_asset_id' => $guardCampaign->media_asset_id ?? $earlyEcho->media_asset_id,
+                        'media_placeholder' => null,
+                    ]);
 
-                if ($earlyEcho->ack_level !== null && $earlyEcho->ack_level >= 2) {
-                    $recipientStatus = CampaignRecipient::STATUS_CONFIRMED;
-                    $ackLevel = $earlyEcho->ack_level;
-                    $confirmedAt = $now;
-                } elseif (in_array($earlyEcho->delivery_status, [Message::STATUS_DELIVERED, Message::STATUS_READ], true)) {
-                    $recipientStatus = CampaignRecipient::STATUS_CONFIRMED;
-                    $ackLevel = $earlyEcho->ack_level ?? 2;
-                    $confirmedAt = $now;
+                    if ($earlyEcho->ack_level !== null && $earlyEcho->ack_level >= 2) {
+                        $recipientStatus = CampaignRecipient::STATUS_CONFIRMED;
+                        $ackLevel = $earlyEcho->ack_level;
+                        $confirmedAt = $now;
+                    } elseif (in_array($earlyEcho->delivery_status, [Message::STATUS_DELIVERED, Message::STATUS_READ], true)) {
+                        $recipientStatus = CampaignRecipient::STATUS_CONFIRMED;
+                        $ackLevel = $earlyEcho->ack_level ?? 2;
+                        $confirmedAt = $now;
+                    }
+
+                    // Undo any Inbox bump caused when early fromMe webhook arrived before WAHA HTTP 200
+                    $echoBumpedInbox = $conversation->last_message_at !== null
+                        && $earlyEcho->provider_timestamp !== null
+                        && $conversation->last_message_at->equalTo($earlyEcho->provider_timestamp);
+
+                    if ($wasSystemExternal && $echoBumpedInbox) {
+                        $latestVisible = Message::query()
+                            ->where('conversation_id', $conversation->id)
+                            ->where('delivery_status', '!=', Message::STATUS_CANCELLED)
+                            ->where('sender_type', '!=', Message::SENDER_CAMPAIGN)
+                            ->orderByDesc('provider_timestamp')
+                            ->orderByDesc('id')
+                            ->first();
+
+                        $preview = null;
+                        if ($latestVisible !== null) {
+                            $previewSource = $latestVisible->body
+                                ?: ($latestVisible->media_asset_id !== null ? '[Gambar/Lampiran]' : ($latestVisible->media_placeholder ?? '[Pesan]'));
+                            $preview = Str::limit(trim($previewSource), 240);
+                        }
+
+                        $conversation->update([
+                            'last_message_at' => $latestVisible?->provider_timestamp,
+                            'last_message_preview' => $preview,
+                        ]);
+                    }
+                } else {
+                    Message::create([
+                        'conversation_id' => $conversation->id,
+                        'whatsapp_account_id' => $guardAccount->id,
+                        'direction' => Message::DIRECTION_OUTBOUND,
+                        'sender_type' => Message::SENDER_CAMPAIGN,
+                        'campaign_recipient_id' => $recipient->id,
+                        'body' => $guardCampaign->body_snapshot,
+                        'media_asset_id' => $guardCampaign->media_asset_id,
+                        'provider_message_id' => $result->providerMessageId,
+                        'delivery_status' => Message::STATUS_SUBMITTED,
+                        'provider_timestamp' => $now,
+                        'created_at' => $now,
+                    ]);
                 }
-            } else {
-                Message::create([
-                    'conversation_id' => $conversation->id,
-                    'whatsapp_account_id' => $guardAccount->id,
-                    'direction' => Message::DIRECTION_OUTBOUND,
-                    'sender_type' => Message::SENDER_CAMPAIGN,
-                    'campaign_recipient_id' => $recipient->id,
-                    'body' => $guardCampaign->body_snapshot,
-                    'media_asset_id' => $guardCampaign->media_asset_id,
-                    'provider_message_id' => $result->providerMessageId,
-                    'delivery_status' => Message::STATUS_SUBMITTED,
-                    'provider_timestamp' => $now,
-                    'created_at' => $now,
-                ]);
-            }
 
-            $recipient->update([
-                'status' => $recipientStatus,
-                'provider_message_id' => $result->providerMessageId,
-                'ack_level' => $ackLevel,
-                'submitted_at' => $now,
-                'confirmed_at' => $confirmedAt,
-                'last_error' => null,
-                'skip_or_fail_reason' => null,
-            ]);
+                $recipient->update([
+                    'status' => $recipientStatus,
+                    'provider_message_id' => $result->providerMessageId,
+                    'ack_level' => $ackLevel,
+                    'submitted_at' => $now,
+                    'confirmed_at' => $confirmedAt,
+                    'last_error' => null,
+                    'skip_or_fail_reason' => null,
+                ]);
+            });
         });
 
         $stillRunning = ($guardCampaign->fresh()?->status === Campaign::STATUS_RUNNING);

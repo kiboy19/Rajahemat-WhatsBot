@@ -400,13 +400,15 @@ export default function CampaignsShow({
                                                         >
                                                             Tandai Terkirim
                                                         </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => handleManualResolve(r.id, 'retry')}
-                                                            className="flex-1 px-2 py-1 rounded bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700"
-                                                        >
-                                                            Ulangi Kirim
-                                                        </button>
+                                                        {!['cancelled', 'expired'].includes(campaign.status) && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleManualResolve(r.id, 'retry')}
+                                                                className="flex-1 px-2 py-1 rounded bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700"
+                                                            >
+                                                                Ulangi Kirim
+                                                            </button>
+                                                        )}
                                                     </div>
                                                 </div>
                                             ) : (

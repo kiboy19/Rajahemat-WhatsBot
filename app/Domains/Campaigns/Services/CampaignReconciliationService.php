@@ -171,15 +171,29 @@ class CampaignReconciliationService
                 ]);
             } else {
                 $lockedCampaign = Campaign::query()->whereKey($campaign->id)->lockForUpdate()->firstOrFail();
+                if (in_array($lockedCampaign->status, [Campaign::STATUS_CANCELLED, Campaign::STATUS_EXPIRED], true)) {
+                    throw ValidationException::withMessages([
+                        'campaign' => 'Tidak dapat mengulangi pengiriman pada kampanye yang sudah dibatalkan atau kedaluwarsa.',
+                    ]);
+                }
+
                 if ($lockedCampaign->expires_at !== null && ! $lockedCampaign->expires_at->greaterThan($now)) {
                     throw ValidationException::withMessages([
                         'campaign' => 'Kampanye sudah melewati waktu kedaluwarsa sehingga tidak dapat diulangi.',
                     ]);
                 }
 
+                $nextRecipientStatus = $lockedCampaign->status === Campaign::STATUS_PAUSED
+                    ? CampaignRecipient::STATUS_PAUSED
+                    : CampaignRecipient::STATUS_PENDING;
+
                 $locked->update([
-                    'status' => CampaignRecipient::STATUS_PENDING,
+                    'status' => $nextRecipientStatus,
+                    'provider_message_id' => null,
+                    'ack_level' => null,
                     'claimed_at' => null,
+                    'submitted_at' => null,
+                    'confirmed_at' => null,
                     'last_error' => null,
                     'skip_or_fail_reason' => null,
                 ]);

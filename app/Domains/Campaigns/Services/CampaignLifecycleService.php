@@ -398,7 +398,11 @@ class CampaignLifecycleService
                     'status' => CampaignRecipient::STATUS_PENDING,
                     'skip_or_fail_reason' => null,
                     'last_error' => null,
+                    'provider_message_id' => null,
+                    'ack_level' => null,
                     'claimed_at' => null,
+                    'submitted_at' => null,
+                    'confirmed_at' => null,
                     'updated_at' => $nowUtc,
                 ]);
 
