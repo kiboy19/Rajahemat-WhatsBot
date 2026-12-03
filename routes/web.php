@@ -6,6 +6,8 @@ use App\Domains\Catalog\Http\Controllers\CatalogController;
 use App\Domains\Contacts\Http\Controllers\ContactController;
 use App\Domains\Inbox\Http\Controllers\InboxController;
 use App\Domains\Media\Http\Controllers\MediaController;
+use App\Domains\System\Http\Controllers\AuditLogController;
+use App\Domains\System\Http\Controllers\SystemHealthController;
 use App\Domains\Waha\Http\Controllers\WhatsappAccountController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\UserManagementController;
@@ -86,4 +88,8 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::post('/recipients/{recipient}/check-waha', [CampaignController::class, 'checkWahaRecipient'])->name('campaigns.recipients.check-waha');
         Route::post('/recipients/{recipient}/resolve', [CampaignController::class, 'resolveRecipient'])->name('campaigns.recipients.resolve');
     });
+
+    Route::get('/health', [SystemHealthController::class, 'index'])->name('health.index');
+    Route::post('/health/sync-sessions', [SystemHealthController::class, 'syncSessions'])->name('health.sync-sessions');
+    Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
 });
