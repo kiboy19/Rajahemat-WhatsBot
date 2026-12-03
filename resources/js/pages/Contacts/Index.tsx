@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { AppLayout } from '../../layouts/AppLayout';
+import { WahaSyncModal, type WahaSyncPreviewPayload } from '../../components/WahaSyncModal';
 import { formatWibTime, type SharedProps } from '../../types';
 
 interface AccountOption {
@@ -8,6 +9,24 @@ interface AccountOption {
     label: string;
     waha_session_name: string;
     connection_status: string;
+    requires_manual_verification: boolean;
+    can_sync: boolean;
+}
+
+interface PaginationMeta {
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+}
+
+interface SyncSummary {
+    created: number;
+    updated: number;
+    opted_in_applied: number;
+    skipped_opted_out: number;
 }
 
 interface ContactRow {
@@ -55,6 +74,7 @@ interface ImportSummary {
 interface ContactsPageProps {
     accounts: AccountOption[];
     contacts: ContactRow[];
+    pagination: PaginationMeta;
     mergeTargets: MergeTarget[];
     filters: {
         account_id: number | null;
@@ -63,6 +83,12 @@ interface ContactsPageProps {
         search: string;
     };
     importSummary: ImportSummary | null;
+    syncSummary: SyncSummary | null;
+}
+
+function getXsrfTokenFromCookie(): string {
+    const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
 }
 
 const CONSENT_LABELS: Record<string, { label: string; cls: string }> = {
@@ -74,9 +100,11 @@ const CONSENT_LABELS: Record<string, { label: string; cls: string }> = {
 export default function ContactsIndex({
     accounts,
     contacts,
+    pagination,
     mergeTargets,
     filters,
     importSummary,
+    syncSummary,
 }: ContactsPageProps) {
     const { errors: pageErrors } = usePage<SharedProps>().props;
     const [searchText, setSearchText] = useState(filters.search);
@@ -91,13 +119,24 @@ export default function ContactsIndex({
     const [historyError, setHistoryError] = useState<string | null>(null);
     const csvFileInputRef = useRef<HTMLInputElement | null>(null);
 
+    const firstSyncableAccount = accounts.find((a) => a.can_sync) ?? accounts[0];
+    const [syncAccountId, setSyncAccountId] = useState<number | string>(firstSyncableAccount?.id ?? '');
+    const [syncSource, setSyncSource] = useState<'both' | 'contacts' | 'chats'>('both');
+    const [loadingSyncPreview, setLoadingSyncPreview] = useState(false);
+    const [syncPreviewError, setSyncPreviewError] = useState<string | null>(null);
+    const [syncPreview, setSyncPreview] = useState<WahaSyncPreviewPayload | null>(null);
+    const [committingSync, setCommittingSync] = useState(false);
+    const [syncCommitError, setSyncCommitError] = useState<string | null>(null);
+
+    const selectedSyncAccount = accounts.find((a) => a.id === Number(syncAccountId));
+
     const importForm = useForm({
         whatsapp_account_id: accounts[0]?.id ?? ('' as string | number),
         csv_file: null as File | null,
         mark_opted_in: true,
     });
 
-    const applyFilters = (next: Partial<typeof filters>) => {
+    const applyFilters = (next: Partial<typeof filters>, page?: number) => {
         const merged = { ...filters, ...next };
         router.get(
             '/contacts',
@@ -106,8 +145,90 @@ export default function ContactsIndex({
                 consent: merged.consent || undefined,
                 needs_review: merged.needs_review ? 1 : undefined,
                 search: merged.search || undefined,
+                page: page && page > 1 ? page : undefined,
             },
             { preserveState: true, replace: true },
+        );
+    };
+
+    const requestSyncPreview = async (e: FormEvent) => {
+        e.preventDefault();
+        if (!syncAccountId || loadingSyncPreview) return;
+
+        setLoadingSyncPreview(true);
+        setSyncPreviewError(null);
+        setSyncCommitError(null);
+
+        try {
+            const res = await fetch('/contacts/waha-sync/preview', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-XSRF-TOKEN': getXsrfTokenFromCookie(),
+                },
+                body: JSON.stringify({
+                    whatsapp_account_id: Number(syncAccountId),
+                    source: syncSource,
+                }),
+            });
+
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                const validationMsg =
+                    json?.errors?.whatsapp_account_id?.[0] ??
+                    json?.errors?.source?.[0] ??
+                    json?.message ??
+                    `Gagal menarik pratinjau kontak (HTTP ${res.status}).`;
+                setSyncPreviewError(validationMsg);
+                return;
+            }
+
+            setSyncPreview(json as WahaSyncPreviewPayload);
+        } catch {
+            setSyncPreviewError('Gagal terhubung ke server saat menarik kontak dari WhatsApp.');
+        } finally {
+            setLoadingSyncPreview(false);
+        }
+    };
+
+    const commitSyncSelection = (payload: {
+        selected_keys: string[];
+        mark_opted_in: boolean;
+        extra_tags: string;
+    }) => {
+        if (!syncPreview) return;
+
+        setCommittingSync(true);
+        setSyncCommitError(null);
+
+        router.post(
+            '/contacts/waha-sync/commit',
+            {
+                whatsapp_account_id: syncPreview.whatsapp_account_id,
+                sync_token: syncPreview.sync_token,
+                selected_keys: payload.selected_keys,
+                mark_opted_in: payload.mark_opted_in,
+                extra_tags: payload.extra_tags,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setSyncPreview(null);
+                },
+                onError: (errors) => {
+                    setSyncCommitError(
+                        errors.sync_token ||
+                            errors.selected_keys ||
+                            errors.whatsapp_account_id ||
+                            'Gagal menyimpan kontak terpilih.',
+                    );
+                },
+                onFinish: () => {
+                    setCommittingSync(false);
+                },
+            },
         );
     };
 
@@ -180,89 +301,179 @@ export default function ContactsIndex({
         <AppLayout title="Kontak & Persetujuan Promosi">
             <Head title="Kontak & Persetujuan" />
 
-            {/* CSV Import Card */}
-            <section className="bg-white rounded-xl border border-slate-200 p-5 mb-6">
-                <h2 className="text-sm font-semibold text-slate-900 mb-1">Impor Kontak CSV (Aman Opt-Out)</h2>
-                <p className="text-xs text-slate-500 mb-4">
-                    Format kolom: <code className="font-mono">phone,display_name,tags</code> (pisahkan tag dengan{' '}
-                    <code className="font-mono">|</code>). Kontak yang sudah <strong>Opt-Out</strong> tidak pernah diubah kembali oleh impor CSV.
-                </p>
+            {/* Top Action Cards: WAHA Contact Sync + CSV Import */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+                {/* WAHA Sync Card */}
+                <section className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between">
+                    <div>
+                        <h2 className="text-sm font-semibold text-slate-900 mb-1">
+                            Ekstrak &amp; Sinkronisasi Kontak dari WhatsApp
+                        </h2>
+                        <p className="text-xs text-slate-500 mb-4">
+                            Tarik kontak HP dan/atau riwayat chat 1-on-1 untuk persiapan broadcast. Anda dapat memilih dan membuang nomor pribadi di pratinjau sebelum disimpan.
+                        </p>
 
-                <form onSubmit={submitImport} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                    <div className="md:col-span-3">
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Nomor WhatsApp</label>
-                        <select
-                            required
-                            value={importForm.data.whatsapp_account_id}
-                            onChange={(e) => importForm.setData('whatsapp_account_id', Number(e.target.value))}
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                        >
-                            {accounts.map((a) => (
-                                <option key={a.id} value={a.id}>
-                                    {a.label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
+                        <form onSubmit={requestSyncPreview} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                            <div className="sm:col-span-5">
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Nomor WhatsApp</label>
+                                <select
+                                    required
+                                    value={syncAccountId}
+                                    onChange={(e) => {
+                                        setSyncAccountId(Number(e.target.value));
+                                        setSyncPreviewError(null);
+                                    }}
+                                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                                >
+                                    {accounts.length === 0 ? (
+                                        <option value="">Belum ada nomor WA</option>
+                                    ) : (
+                                        accounts.map((a) => (
+                                            <option key={a.id} value={a.id}>
+                                                {a.label}
+                                                {!a.can_sync ? ' (Belum aktif/verifikasi)' : ''}
+                                            </option>
+                                        ))
+                                    )}
+                                </select>
+                            </div>
 
-                    <div className="md:col-span-4">
-                        <label className="block text-xs font-medium text-slate-600 mb-1">File CSV (maks 2 MB)</label>
-                        <input
-                            ref={csvFileInputRef}
-                            type="file"
-                            accept=".csv,text/csv,text/plain"
-                            required
-                            onChange={(e) => importForm.setData('csv_file', e.target.files?.[0] ?? null)}
-                            className="w-full text-xs text-slate-700 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700"
-                        />
-                        {importForm.errors.csv_file && (
-                            <p className="text-xs text-rose-600 mt-1">{importForm.errors.csv_file}</p>
+                            <div className="sm:col-span-4">
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Sumber Data</label>
+                                <select
+                                    value={syncSource}
+                                    onChange={(e) => setSyncSource(e.target.value as typeof syncSource)}
+                                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                                >
+                                    <option value="both">Keduanya (Kontak + Chat)</option>
+                                    <option value="contacts">Kontak Tersimpan di HP</option>
+                                    <option value="chats">Riwayat Chat 1-on-1</option>
+                                </select>
+                            </div>
+
+                            <div className="sm:col-span-3">
+                                <button
+                                    type="submit"
+                                    disabled={loadingSyncPreview || !selectedSyncAccount?.can_sync}
+                                    className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                >
+                                    {loadingSyncPreview ? 'Menarik...' : 'Tarik Pratinjau'}
+                                </button>
+                            </div>
+                        </form>
+
+                        {selectedSyncAccount && !selectedSyncAccount.can_sync && (
+                            <p className="mt-2 text-[11px] text-amber-700">
+                                Nomor ini belum berstatus Working/terverifikasi. Aktifkan dulu di menu Nomor WA &amp; QR.
+                            </p>
+                        )}
+
+                        {syncPreviewError && (
+                            <div className="mt-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700">
+                                {syncPreviewError}
+                            </div>
                         )}
                     </div>
 
-                    <div className="md:col-span-3">
-                        <label className="inline-flex items-center gap-2 text-xs text-slate-700 py-2">
-                            <input
-                                type="checkbox"
-                                checked={importForm.data.mark_opted_in}
-                                onChange={(e) => importForm.setData('mark_opted_in', e.target.checked)}
-                                className="rounded border-slate-300 text-emerald-600"
-                            />
-                            Tandai kontak baru/unknown sebagai Opt-In
-                        </label>
-                    </div>
-
-                    <div className="md:col-span-2">
-                        <button
-                            type="submit"
-                            disabled={importForm.processing}
-                            className="w-full px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
-                        >
-                            {importForm.processing ? 'Mengimpor...' : 'Impor CSV'}
-                        </button>
-                    </div>
-                </form>
-
-                {importSummary && (
-                    <div className="mt-4 rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 space-y-1">
-                        <div className="font-semibold text-slate-900">Ringkasan Impor Terakhir:</div>
-                        <div>
-                            Baru: <strong>{importSummary.created}</strong> · Diperbarui:{' '}
-                            <strong>{importSummary.updated}</strong> · Opt-In diterapkan:{' '}
-                            <strong className="text-emerald-700">{importSummary.opted_in_applied}</strong> · Opt-Out dilindungi:{' '}
-                            <strong className="text-amber-700">{importSummary.skipped_opted_out}</strong> · Baris invalid:{' '}
-                            <strong className="text-rose-700">{importSummary.invalid_rows}</strong>
+                    {syncSummary && (
+                        <div className="mt-4 rounded-lg bg-emerald-50/70 border border-emerald-200 p-3 text-xs text-slate-700">
+                            <div className="font-semibold text-slate-900 mb-0.5">Ringkasan Sinkronisasi WA Terakhir:</div>
+                            <div>
+                                Baru: <strong>{syncSummary.created}</strong> · Diperbarui:{' '}
+                                <strong>{syncSummary.updated}</strong> · Opt-In diterapkan:{' '}
+                                <strong className="text-emerald-700">{syncSummary.opted_in_applied}</strong> · Opt-Out dilindungi:{' '}
+                                <strong className="text-amber-700">{syncSummary.skipped_opted_out}</strong>
+                            </div>
                         </div>
-                        {importSummary.row_errors.length > 0 && (
-                            <ul className="list-disc list-inside text-rose-600">
-                                {importSummary.row_errors.map((err, i) => (
-                                    <li key={i}>{err}</li>
-                                ))}
-                            </ul>
-                        )}
+                    )}
+                </section>
+
+                {/* CSV Import Card */}
+                <section className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between">
+                    <div>
+                        <h2 className="text-sm font-semibold text-slate-900 mb-1">Impor Kontak CSV (Aman Opt-Out)</h2>
+                        <p className="text-xs text-slate-500 mb-4">
+                            Format kolom: <code className="font-mono">phone,display_name,tags</code> (pisahkan tag dengan{' '}
+                            <code className="font-mono">|</code>). Kontak yang sudah <strong>Opt-Out</strong> tidak pernah diubah kembali.
+                        </p>
+
+                        <form onSubmit={submitImport} className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+                            <div className="sm:col-span-5">
+                                <label className="block text-xs font-medium text-slate-600 mb-1">Nomor WhatsApp</label>
+                                <select
+                                    required
+                                    value={importForm.data.whatsapp_account_id}
+                                    onChange={(e) => importForm.setData('whatsapp_account_id', Number(e.target.value))}
+                                    className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+                                >
+                                    {accounts.map((a) => (
+                                        <option key={a.id} value={a.id}>
+                                            {a.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="sm:col-span-7">
+                                <label className="block text-xs font-medium text-slate-600 mb-1">File CSV (maks 2 MB)</label>
+                                <input
+                                    ref={csvFileInputRef}
+                                    type="file"
+                                    accept=".csv,text/csv,text/plain"
+                                    required
+                                    onChange={(e) => importForm.setData('csv_file', e.target.files?.[0] ?? null)}
+                                    className="w-full text-xs text-slate-700 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-slate-100 file:text-slate-700"
+                                />
+                                {importForm.errors.csv_file && (
+                                    <p className="text-xs text-rose-600 mt-1">{importForm.errors.csv_file}</p>
+                                )}
+                            </div>
+
+                            <div className="sm:col-span-8">
+                                <label className="inline-flex items-center gap-2 text-xs text-slate-700 py-1">
+                                    <input
+                                        type="checkbox"
+                                        checked={importForm.data.mark_opted_in}
+                                        onChange={(e) => importForm.setData('mark_opted_in', e.target.checked)}
+                                        className="rounded border-slate-300 text-emerald-600"
+                                    />
+                                    Tandai kontak baru/unknown sebagai Opt-In
+                                </label>
+                            </div>
+
+                            <div className="sm:col-span-4">
+                                <button
+                                    type="submit"
+                                    disabled={importForm.processing}
+                                    className="w-full px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                    {importForm.processing ? 'Mengimpor...' : 'Impor CSV'}
+                                </button>
+                            </div>
+                        </form>
                     </div>
-                )}
-            </section>
+
+                    {importSummary && (
+                        <div className="mt-4 rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs text-slate-700 space-y-1">
+                            <div className="font-semibold text-slate-900">Ringkasan Impor Terakhir:</div>
+                            <div>
+                                Baru: <strong>{importSummary.created}</strong> · Diperbarui:{' '}
+                                <strong>{importSummary.updated}</strong> · Opt-In diterapkan:{' '}
+                                <strong className="text-emerald-700">{importSummary.opted_in_applied}</strong> · Opt-Out dilindungi:{' '}
+                                <strong className="text-amber-700">{importSummary.skipped_opted_out}</strong> · Baris invalid:{' '}
+                                <strong className="text-rose-700">{importSummary.invalid_rows}</strong>
+                            </div>
+                            {importSummary.row_errors.length > 0 && (
+                                <ul className="list-disc list-inside text-rose-600">
+                                    {importSummary.row_errors.map((err, i) => (
+                                        <li key={i}>{err}</li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+                    )}
+                </section>
+            </div>
 
             {/* Filter Bar */}
             <div className="bg-white rounded-xl border border-slate-200 p-4 mb-4 flex flex-wrap gap-3 items-center">
@@ -468,6 +679,53 @@ export default function ContactsIndex({
                     </tbody>
                 </table>
             </div>
+
+            {/* Pagination Bar */}
+            {pagination && pagination.total > 0 && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                    <div>
+                        Menampilkan <strong>{pagination.from ?? 0}</strong>&ndash;<strong>{pagination.to ?? 0}</strong> dari{' '}
+                        <strong>{pagination.total}</strong> kontak
+                    </div>
+                    {pagination.last_page > 1 && (
+                        <div className="flex items-center gap-2">
+                            <button
+                                type="button"
+                                disabled={pagination.current_page <= 1}
+                                onClick={() => applyFilters({}, pagination.current_page - 1)}
+                                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                            >
+                                Sebelumnya
+                            </button>
+                            <span>
+                                Halaman <strong>{pagination.current_page}</strong> / {pagination.last_page}
+                            </span>
+                            <button
+                                type="button"
+                                disabled={pagination.current_page >= pagination.last_page}
+                                onClick={() => applyFilters({}, pagination.current_page + 1)}
+                                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                            >
+                                Berikutnya
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* WAHA Contact Sync Preview & Select Modal */}
+            {syncPreview && (
+                <WahaSyncModal
+                    preview={syncPreview}
+                    submitting={committingSync}
+                    commitError={syncCommitError}
+                    onClose={() => {
+                        setSyncPreview(null);
+                        setSyncCommitError(null);
+                    }}
+                    onCommit={commitSyncSelection}
+                />
+            )}
 
             {/* Edit Tags Modal */}
             {editingTagsContact && (
