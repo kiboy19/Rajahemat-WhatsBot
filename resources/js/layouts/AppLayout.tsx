@@ -16,6 +16,8 @@ export function AppLayout({ title, children, fullHeight = false }: AppLayoutProp
     const navItems = [
         { label: 'Inbox Bersama', href: '/inbox', show: true },
         { label: 'Nomor WhatsApp & QR', href: '/accounts', show: user?.role === 'owner' },
+        { label: 'Kontak & Izin', href: '/contacts', show: user?.role === 'owner' },
+        { label: 'Kampanye', href: '/campaigns', show: user?.role === 'owner' },
         { label: 'Pengguna & Akses', href: '/users', show: user?.role === 'owner' },
     ].filter((item) => item.show);
 

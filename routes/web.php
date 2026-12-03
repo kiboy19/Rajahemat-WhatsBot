@@ -1,7 +1,9 @@
 <?php
 
 use App\Domains\Automation\Http\Controllers\BotConfigController;
+use App\Domains\Campaigns\Http\Controllers\CampaignController;
 use App\Domains\Catalog\Http\Controllers\CatalogController;
+use App\Domains\Contacts\Http\Controllers\ContactController;
 use App\Domains\Inbox\Http\Controllers\InboxController;
 use App\Domains\Media\Http\Controllers\MediaController;
 use App\Domains\Waha\Http\Controllers\WhatsappAccountController;
@@ -62,4 +64,26 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/inbox/{conversation}/takeover', [InboxController::class, 'takeover'])->name('inbox.takeover');
     Route::post('/inbox/{conversation}/release', [InboxController::class, 'release'])->name('inbox.release');
     Route::post('/inbox/{conversation}/messages', [InboxController::class, 'sendMessage'])->name('inbox.messages.store');
+
+    Route::get('/contacts', [ContactController::class, 'index'])->name('contacts.index');
+    Route::post('/contacts/import', [ContactController::class, 'import'])->name('contacts.import');
+    Route::patch('/contacts/{contact}/tags', [ContactController::class, 'updateTags'])->name('contacts.tags.update');
+    Route::post('/contacts/{contact}/consent', [ContactController::class, 'updateConsent'])->name('contacts.consent.update');
+    Route::post('/contacts/{contact}/merge', [ContactController::class, 'merge'])->name('contacts.merge');
+    Route::get('/contacts/{contact}/consent-history', [ContactController::class, 'consentHistory'])->name('contacts.consent.history');
+
+    Route::get('/campaigns', [CampaignController::class, 'index'])->name('campaigns.index');
+    Route::get('/campaigns/create', [CampaignController::class, 'create'])->name('campaigns.create');
+    Route::get('/campaigns/audience-preview', [CampaignController::class, 'audiencePreview'])->name('campaigns.audience-preview');
+    Route::post('/campaigns', [CampaignController::class, 'store'])->name('campaigns.store');
+    Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])->name('campaigns.show');
+    Route::post('/campaigns/{campaign}/confirm', [CampaignController::class, 'confirm'])->name('campaigns.confirm');
+    Route::post('/campaigns/{campaign}/pause', [CampaignController::class, 'pause'])->name('campaigns.pause');
+    Route::post('/campaigns/{campaign}/resume', [CampaignController::class, 'resume'])->name('campaigns.resume');
+    Route::post('/campaigns/{campaign}/cancel', [CampaignController::class, 'cancel'])->name('campaigns.cancel');
+    Route::post('/campaigns/{campaign}/retry-failed', [CampaignController::class, 'retryFailed'])->name('campaigns.retry-failed');
+    Route::prefix('/campaigns/{campaign}')->scopeBindings()->group(function (): void {
+        Route::post('/recipients/{recipient}/check-waha', [CampaignController::class, 'checkWahaRecipient'])->name('campaigns.recipients.check-waha');
+        Route::post('/recipients/{recipient}/resolve', [CampaignController::class, 'resolveRecipient'])->name('campaigns.recipients.resolve');
+    });
 });

@@ -74,4 +74,9 @@ class Message extends Model
     {
         return $this->belongsTo(MediaAsset::class);
     }
+
+    public function campaignRecipient(): BelongsTo
+    {
+        return $this->belongsTo(CampaignRecipient::class);
+    }
 }
