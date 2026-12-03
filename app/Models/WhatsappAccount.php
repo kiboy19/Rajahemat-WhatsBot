@@ -109,6 +109,16 @@ class WhatsappAccount extends Model
         return $this->hasMany(KeywordRule::class);
     }
 
+    public function campaigns(): HasMany
+    {
+        return $this->hasMany(Campaign::class);
+    }
+
+    public function contactConsents(): HasMany
+    {
+        return $this->hasMany(ContactConsent::class);
+    }
+
     public function canSendOutbound(): bool
     {
         return $this->connection_status === self::STATUS_WORKING
