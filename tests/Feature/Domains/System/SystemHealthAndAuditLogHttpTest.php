@@ -191,4 +191,21 @@ class SystemHealthAndAuditLogHttpTest extends TestCase
             ->get('/audit-logs?action=campaign.confirmed')
             ->assertOk();
     }
+
+    public function test_trusted_proxies_resolve_client_ip_and_https_from_docker_caddy_bridge(): void
+    {
+        $owner = User::factory()->owner()->create();
+
+        $this->actingAs($owner)
+            ->withServerVariables([
+                'REMOTE_ADDR' => '172.18.0.2',
+                'HTTP_X_FORWARDED_FOR' => '203.0.113.45',
+                'HTTP_X_FORWARDED_PROTO' => 'https',
+            ])
+            ->get('/health')
+            ->assertOk();
+
+        $this->assertTrue(request()->isSecure());
+        $this->assertSame('203.0.113.45', request()->ip());
+    }
 }

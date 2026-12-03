@@ -113,6 +113,80 @@ class HeartbeatAndHealthSyncTest extends TestCase
         $this->assertTrue($accBroken->requires_manual_verification);
     }
 
+    public function test_waha_sync_health_never_erases_identity_mismatch_on_stopped_session_or_waha_error(): void
+    {
+        $accMismatchStopped = WhatsappAccount::create([
+            'label' => 'Mismatch Stopped',
+            'waha_session_name' => 'cs_mm_stopped',
+            'expected_phone_e164' => '+628111111111',
+            'connected_phone_e164' => '+628999999999',
+            'connection_status' => WhatsappAccount::STATUS_IDENTITY_MISMATCH,
+            'requires_manual_verification' => true,
+        ]);
+
+        $accMismatchError = WhatsappAccount::create([
+            'label' => 'Mismatch Error',
+            'waha_session_name' => 'cs_mm_err',
+            'expected_phone_e164' => '+628222222222',
+            'connected_phone_e164' => '+628888888888',
+            'connection_status' => WhatsappAccount::STATUS_IDENTITY_MISMATCH,
+            'requires_manual_verification' => true,
+        ]);
+
+        $this->app->instance(WahaGatewayInterface::class, new class implements WahaGatewayInterface
+        {
+            public function createAndStartSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'working');
+            }
+
+            public function getSession(string $sessionName): WahaSessionInfo
+            {
+                if ($sessionName === 'cs_mm_err') {
+                    throw new RuntimeException('WAHA timeout');
+                }
+
+                // WAHA reports disconnected because Laravel stopped the mismatched session
+                return new WahaSessionInfo($sessionName, WhatsappAccount::STATUS_DISCONNECTED);
+            }
+
+            public function stopSession(string $sessionName): void {}
+
+            public function logoutSession(string $sessionName): void {}
+
+            public function getQrCode(string $sessionName): WahaQrCode
+            {
+                return new WahaQrCode('image/png', '');
+            }
+
+            public function sendText(string $sessionName, string $chatId, string $text): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function sendImage(string $sessionName, string $chatId, string $mimeType, string $base64Data, ?string $caption = null, ?string $filename = null): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function resolveLid(string $sessionName, string $lid): ?\App\Domains\Waha\Data\WahaResolvedContact
+            {
+                return null;
+            }
+
+            public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 10): array
+            {
+                return [];
+            }
+        });
+
+        $this->artisan('waha:sync-health')->assertExitCode(0);
+
+        // Both MUST preserve STATUS_IDENTITY_MISMATCH so inbound webhook ingestion remains blocked!
+        $this->assertSame(WhatsappAccount::STATUS_IDENTITY_MISMATCH, $accMismatchStopped->fresh()->connection_status);
+        $this->assertSame(WhatsappAccount::STATUS_IDENTITY_MISMATCH, $accMismatchError->fresh()->connection_status);
+    }
+
     public function test_console_schedule_registers_all_production_jobs(): void
     {
         $events = app(Schedule::class)->events();

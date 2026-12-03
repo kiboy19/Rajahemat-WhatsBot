@@ -258,4 +258,56 @@ class PostRestoreAndRetentionCommandsTest extends TestCase
         $this->assertDatabaseHas('audit_logs', ['id' => $ancientAudit->id]);
         $this->assertTrue(AuditLog::where('action', 'system.retention_pruned')->exists());
     }
+
+    public function test_prune_retention_honors_configured_media_days_and_protects_retryable_completed_with_errors_media(): void
+    {
+        Storage::fake('private_media');
+        config(['retention.media_assets_days' => 10]);
+
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+        $now = CarbonImmutable::now('UTC');
+
+        // 15-day-old media with hardcoded +90d expires_at -> MUST be pruned when retention.media_assets_days = 10
+        Storage::disk('private_media')->put('outbound/policy_aged.png', 'aged');
+        $policyAged = MediaAsset::create([
+            'disk' => 'private_media',
+            'storage_path' => 'outbound/policy_aged.png',
+            'mime_type' => 'image/png',
+            'size_bytes' => 4,
+            'sha256_hash' => hash('sha256', 'aged'),
+            'expires_at' => $now->addDays(75),
+            'created_at' => $now->subDays(15),
+        ]);
+
+        // Retryable completed_with_errors campaign (expires_at in future) -> media MUST be protected!
+        Storage::disk('private_media')->put('outbound/retryable_err.png', 'retry');
+        $retryableMedia = MediaAsset::create([
+            'disk' => 'private_media',
+            'storage_path' => 'outbound/retryable_err.png',
+            'mime_type' => 'image/png',
+            'size_bytes' => 5,
+            'sha256_hash' => hash('sha256', 'retry'),
+            'expires_at' => $now->subDay(),
+            'created_at' => $now->subDays(20),
+        ]);
+        Campaign::create([
+            'whatsapp_account_id' => $account->id,
+            'name' => 'Retryable Error Camp',
+            'status' => Campaign::STATUS_COMPLETED_WITH_ERRORS,
+            'content_type' => Campaign::CONTENT_IMAGE,
+            'media_asset_id' => $retryableMedia->id,
+            'content_fingerprint' => hash('sha256', 'img|retry'),
+            'expires_at' => $now->addHours(12),
+            'created_by_user_id' => $owner->id,
+        ]);
+
+        $this->artisan('app:prune-retention')->assertExitCode(0);
+
+        $this->assertDatabaseMissing('media_assets', ['id' => $policyAged->id]);
+        Storage::disk('private_media')->assertMissing('outbound/policy_aged.png');
+
+        $this->assertDatabaseHas('media_assets', ['id' => $retryableMedia->id]);
+        Storage::disk('private_media')->assertExists('outbound/retryable_err.png');
+    }
 }

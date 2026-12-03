@@ -124,6 +124,8 @@ class WhatsappAccountSessionService
 
         // If WAHA reports WORKING without a verifiable phone when expected_phone_e164 is set, preserve manual lock.
         $requiresVerification = $account->requires_manual_verification;
+        $nextStatus = $info->status;
+
         if (
             $info->status === WhatsappAccount::STATUS_WORKING
             && $account->expected_phone_e164 !== null
@@ -132,11 +134,23 @@ class WhatsappAccountSessionService
             $requiresVerification = true;
         }
 
+        // Preserve identity_mismatch lock across stopped/disconnected sync polls so wrong-phone webhook blocking never drops.
+        if ($account->connection_status === WhatsappAccount::STATUS_IDENTITY_MISMATCH) {
+            $verifiedMatchingPhone = $info->status === WhatsappAccount::STATUS_WORKING
+                && $account->expected_phone_e164 !== null
+                && $info->connectedPhoneE164 === $account->expected_phone_e164;
+
+            if (! $verifiedMatchingPhone) {
+                $nextStatus = WhatsappAccount::STATUS_IDENTITY_MISMATCH;
+                $requiresVerification = true;
+            }
+        }
+
         // Crucially NEVER clear requires_manual_verification automatically during sync.
         $account->update([
-            'connection_status' => $info->status,
-            'connected_wa_id' => $info->connectedWaId,
-            'connected_phone_e164' => $info->connectedPhoneE164,
+            'connection_status' => $nextStatus,
+            'connected_wa_id' => $info->connectedWaId ?? $account->connected_wa_id,
+            'connected_phone_e164' => $info->connectedPhoneE164 ?? $account->connected_phone_e164,
             'requires_manual_verification' => $requiresVerification,
             'last_seen_at' => now('UTC'),
         ]);

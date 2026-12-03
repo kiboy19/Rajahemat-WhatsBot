@@ -18,6 +18,7 @@ use App\Domains\Waha\Data\WahaResolvedContact;
 use App\Domains\Waha\Data\WahaSendResult;
 use App\Domains\Waha\Data\WahaSessionInfo;
 use App\Domains\Waha\Exceptions\WahaAmbiguousTimeoutException;
+use App\Domains\Waha\Jobs\ProcessWahaEventJob;
 use App\Domains\Waha\Services\WhatsappAccountSessionService;
 use App\Models\BusinessHour;
 use App\Models\Campaign;
@@ -183,6 +184,15 @@ class CriticalRegressionMatrixTest extends TestCase
         ], $payload)->assertOk()->assertJson(['status' => 'duplicate']);
 
         $this->assertSame(1, WebhookEvent::count());
+        Queue::assertPushed(ProcessWahaEventJob::class, 1);
+
+        // Execute the single queued ProcessWahaEventJob end-to-end -> exactly 1 inbound message & 1 bot reply!
+        $dispatched = Queue::pushed(ProcessWahaEventJob::class)->first();
+        $dispatched->handle(app(InboundEventHandler::class));
+
+        $this->assertSame(1, Message::where('direction', Message::DIRECTION_INBOUND)->count());
+        $this->assertSame(1, Message::where('sender_type', Message::SENDER_BOT)->count());
+        Queue::assertPushed(SendBotReplyJob::class, 1);
     }
 
     public function test_r02_worker_timeout_and_stuck_crash_move_recipient_to_needs_review_with_zero_auto_retry(): void
@@ -290,6 +300,16 @@ class CriticalRegressionMatrixTest extends TestCase
         app(CampaignOrchestratorService::class)->tick(CarbonImmutable::now('UTC'));
         $this->assertSame(Campaign::STATUS_PAUSED, $camp->fresh()->status);
         Queue::assertNothingPushed();
+
+        // Resuming after expires_at has elapsed MUST expire campaign and refuse resume!
+        $camp->update(['expires_at' => CarbonImmutable::now('UTC')->subMinute()]);
+        try {
+            $lifecycle->resume($owner, $camp->fresh());
+            $this->fail('Expected ValidationException when resuming past expires_at.');
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $this->assertArrayHasKey('campaign', $e->errors());
+        }
+        $this->assertSame(Campaign::STATUS_EXPIRED, $camp->fresh()->status);
     }
 
     public function test_r05_stop_command_from_lid_links_contact_opts_out_and_cancels_scheduled_recipients(): void
@@ -553,7 +573,7 @@ class CriticalRegressionMatrixTest extends TestCase
 
         $now = CarbonImmutable::now('UTC');
 
-        // 1. Early ACK arrives before message row exists -> marked deferred_ack (not lost)
+        // 1. Early ACK arrives before message row exists -> ProcessWahaEventJob marks deferred_ack & releases for retry, then recovers on replay!
         $whAck = WebhookEvent::create([
             'whatsapp_account_id' => $account->id,
             'waha_session_name' => $account->waha_session_name,
@@ -562,11 +582,11 @@ class CriticalRegressionMatrixTest extends TestCase
             'processing_status' => WebhookEvent::STATUS_RECEIVED,
             'received_at' => $now,
         ]);
-        $ackStatus = app(InboundEventHandler::class)->handle($whAck->id, new NormalizedWahaEvent(
+        $earlyAckEvent = new NormalizedWahaEvent(
             eventType: 'message.ack',
             sessionName: $account->waha_session_name,
             dedupKey: $whAck->dedup_key,
-            providerMessageId: 'r11_not_inserted_yet',
+            providerMessageId: 'r11_delayed_msg_1',
             externalChatId: null,
             externalLid: null,
             phoneE164: null,
@@ -580,8 +600,29 @@ class CriticalRegressionMatrixTest extends TestCase
             providerTimestampUtc: $now,
             isIgnored: false,
             ignoreReason: null,
-        ));
-        $this->assertSame(WebhookEvent::STATUS_DEFERRED_ACK, $ackStatus);
+        );
+        $ackJob = new ProcessWahaEventJob($whAck->id, $earlyAckEvent);
+        $mockQueueJob = \Mockery::mock(\Illuminate\Contracts\Queue\Job::class);
+        $mockQueueJob->shouldReceive('attempts')->andReturn(1);
+        $mockQueueJob->shouldReceive('release')->once()->with(3);
+        $ackJob->setJob($mockQueueJob);
+        $ackJob->handle(app(InboundEventHandler::class));
+        $this->assertSame(WebhookEvent::STATUS_DEFERRED_ACK, $whAck->fresh()->processing_status);
+
+        // Once outbound message is saved, replaying the released job recovers ACK -> DELIVERED!
+        $lateSavedMsg = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_OUTBOUND,
+            'sender_type' => Message::SENDER_BOT,
+            'body' => 'Late saved',
+            'provider_message_id' => 'r11_delayed_msg_1',
+            'delivery_status' => Message::STATUS_SUBMITTED,
+            'provider_timestamp' => $now,
+        ]);
+        $ackJob->handle(app(InboundEventHandler::class));
+        $this->assertSame(WebhookEvent::STATUS_PROCESSED, $whAck->fresh()->processing_status);
+        $this->assertSame(Message::STATUS_DELIVERED, $lateSavedMsg->fresh()->delivery_status);
 
         // 2. Early fromMe echo arrives before SendBotReplyJob returns -> merges without UNIQUE error
         Message::create([

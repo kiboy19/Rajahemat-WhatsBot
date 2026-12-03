@@ -31,16 +31,25 @@ class PruneRetentionCommand extends Command
         $mediaCutoff = $now->subDays($mediaDays);
         $messageCutoff = $now->subDays($messageDays);
 
-        // Protect media assets referenced by any non-terminal campaign
+        // Protect media assets referenced by active OR retryable (completed_with_errors) campaigns
         $protectedMediaIds = Campaign::query()
-            ->whereIn('status', [
-                Campaign::STATUS_DRAFT,
-                Campaign::STATUS_SCHEDULED,
-                Campaign::STATUS_QUEUED,
-                Campaign::STATUS_RUNNING,
-                Campaign::STATUS_PAUSED,
-            ])
             ->whereNotNull('media_asset_id')
+            ->where(function ($q) use ($now): void {
+                $q->whereIn('status', [
+                    Campaign::STATUS_DRAFT,
+                    Campaign::STATUS_SCHEDULED,
+                    Campaign::STATUS_QUEUED,
+                    Campaign::STATUS_RUNNING,
+                    Campaign::STATUS_PAUSED,
+                ])->orWhere(function ($sq) use ($now): void {
+                    $sq->where('status', Campaign::STATUS_COMPLETED_WITH_ERRORS)
+                        ->where(function ($rq) use ($now): void {
+                            $rq->whereNull('expires_at')
+                                ->orWhere('expires_at', '>', $now)
+                                ->orWhereHas('recipients', static fn ($rec) => $rec->where('status', 'needs_review'));
+                        });
+                });
+            })
             ->pluck('media_asset_id')
             ->unique()
             ->all();
@@ -48,11 +57,10 @@ class PruneRetentionCommand extends Command
         $webhookQuery = WebhookEvent::query()->where('received_at', '<', $webhookCutoff);
         $mediaQuery = MediaAsset::query()
             ->where(function ($q) use ($now, $mediaCutoff): void {
-                $q->where(function ($sq) use ($now): void {
-                    $sq->whereNotNull('expires_at')->where('expires_at', '<', $now);
-                })->orWhere(function ($sq) use ($mediaCutoff): void {
-                    $sq->whereNull('expires_at')->where('created_at', '<', $mediaCutoff);
-                });
+                $q->where('created_at', '<', $mediaCutoff)
+                    ->orWhere(function ($sq) use ($now): void {
+                        $sq->whereNotNull('expires_at')->where('expires_at', '<', $now);
+                    });
             })
             ->when($protectedMediaIds !== [], static fn ($q) => $q->whereNotIn('id', $protectedMediaIds));
 

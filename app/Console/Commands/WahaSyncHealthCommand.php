@@ -24,10 +24,12 @@ class WahaSyncHealthCommand extends Command
                 $sessionService->syncSessionStatus($account);
                 $synced++;
             } catch (Throwable) {
-                // Isolate per-session WAHA outage and NEVER clear requires_manual_verification
-                $account->update([
-                    'connection_status' => WhatsappAccount::STATUS_DISCONNECTED,
-                ]);
+                // Isolate per-session WAHA outage; NEVER erase identity_mismatch or requires_manual_verification
+                if ($account->connection_status !== WhatsappAccount::STATUS_IDENTITY_MISMATCH) {
+                    $account->update([
+                        'connection_status' => WhatsappAccount::STATUS_DISCONNECTED,
+                    ]);
+                }
                 $failed++;
             }
         }

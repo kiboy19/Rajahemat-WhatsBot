@@ -194,7 +194,7 @@ class PrivateMediaService
             'size_bytes' => strlen($bytes),
             'sha256_hash' => hash('sha256', $bytes),
             'uploaded_by_user_id' => $uploaderId,
-            'expires_at' => now('UTC')->addDays(90),
+            'expires_at' => now('UTC')->addDays(max(1, (int) config('retention.media_assets_days', 90))),
             'created_at' => now('UTC'),
         ]);
     }
