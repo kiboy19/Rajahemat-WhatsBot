@@ -189,7 +189,89 @@ class SystemHealthAndAuditLogHttpTest extends TestCase
 
         $this->actingAs($owner)
             ->get('/audit-logs?action=campaign.confirmed')
-            ->assertOk();
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->has('logs', 1));
+
+        // Underscore search works on SQLite & PostgreSQL via ESCAPE '\', and account_id filter works
+        $this->actingAs($owner)
+            ->get('/audit-logs?search=post_restore')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('logs', 1)
+                ->where('logs.0.action', 'system.post_restore_lock')
+            );
+
+        $this->actingAs($owner)
+            ->get("/audit-logs?account_id={$account->id}")
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('logs', 1)
+                ->where('logs.0.action', 'campaign.confirmed')
+            );
+    }
+
+    public function test_manual_sync_reports_partial_failure_warning_and_retention_clamps_minimum_one_day(): void
+    {
+        config(['retention.webhook_events_days' => 0, 'retention.media_assets_days' => -5, 'retention.messages_days' => 0]);
+        $ret = app(SystemHealthService::class)->snapshot()['retention'];
+        $this->assertSame(1, $ret['webhook_events_days']);
+        $this->assertSame(1, $ret['media_assets_days']);
+        $this->assertSame(1, $ret['messages_days']);
+
+        $owner = User::factory()->owner()->create();
+        WhatsappAccount::create([
+            'label' => 'CS Fail',
+            'waha_session_name' => 'cs_fail',
+            'connection_status' => WhatsappAccount::STATUS_DISCONNECTED,
+            'requires_manual_verification' => true,
+        ]);
+
+        $this->app->instance(WahaGatewayInterface::class, new class implements WahaGatewayInterface
+        {
+            public function createAndStartSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'working');
+            }
+
+            public function getSession(string $sessionName): WahaSessionInfo
+            {
+                throw new \RuntimeException('WAHA unreachable');
+            }
+
+            public function stopSession(string $sessionName): void {}
+
+            public function logoutSession(string $sessionName): void {}
+
+            public function getQrCode(string $sessionName): WahaQrCode
+            {
+                return new WahaQrCode('image/png', '');
+            }
+
+            public function sendText(string $sessionName, string $chatId, string $text): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function sendImage(string $sessionName, string $chatId, string $mimeType, string $base64Data, ?string $caption = null, ?string $filename = null): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function resolveLid(string $sessionName, string $lid): ?\App\Domains\Waha\Data\WahaResolvedContact
+            {
+                return null;
+            }
+
+            public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 10): array
+            {
+                return [];
+            }
+        });
+
+        $this->actingAs($owner)
+            ->post('/health/sync-sessions')
+            ->assertRedirect()
+            ->assertSessionHas('error');
     }
 
     public function test_trusted_proxies_resolve_client_ip_and_https_from_docker_caddy_bridge(): void

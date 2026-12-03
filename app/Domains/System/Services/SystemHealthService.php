@@ -3,6 +3,7 @@
 namespace App\Domains\System\Services;
 
 use App\Console\Commands\SchedulerHeartbeatCommand;
+use App\Domains\Waha\Services\WhatsappAccountSessionService;
 use App\Models\AuditLog;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
@@ -168,14 +169,45 @@ class SystemHealthService
     }
 
     /**
+     * Synchronize all WAHA sessions while isolating per-account outages and preserving identity_mismatch / manual verification locks.
+     *
+     * @return array{synced: int, failed: int}
+     */
+    public function syncAllSessions(WhatsappAccountSessionService $sessionService): array
+    {
+        $accounts = WhatsappAccount::query()->orderBy('id')->get();
+        $synced = 0;
+        $failed = 0;
+
+        foreach ($accounts as $account) {
+            try {
+                $sessionService->syncSessionStatus($account);
+                $synced++;
+            } catch (Throwable) {
+                if ($account->connection_status !== WhatsappAccount::STATUS_IDENTITY_MISMATCH) {
+                    $account->update([
+                        'connection_status' => WhatsappAccount::STATUS_DISCONNECTED,
+                    ]);
+                }
+                $failed++;
+            }
+        }
+
+        return [
+            'synced' => $synced,
+            'failed' => $failed,
+        ];
+    }
+
+    /**
      * @return array{webhook_events_days: int, media_assets_days: int, messages_days: int, webhook_events_count: int, media_assets_count: int, messages_count: int, consent_histories_count: int, audit_logs_count: int}
      */
     private function retentionStatus(): array
     {
         return [
-            'webhook_events_days' => (int) config('retention.webhook_events_days', 30),
-            'media_assets_days' => (int) config('retention.media_assets_days', 90),
-            'messages_days' => (int) config('retention.messages_days', 365),
+            'webhook_events_days' => max(1, (int) config('retention.webhook_events_days', 30)),
+            'media_assets_days' => max(1, (int) config('retention.media_assets_days', 90)),
+            'messages_days' => max(1, (int) config('retention.messages_days', 365)),
             'webhook_events_count' => WebhookEvent::query()->count(),
             'media_assets_count' => MediaAsset::query()->count(),
             'messages_count' => Message::query()->count(),

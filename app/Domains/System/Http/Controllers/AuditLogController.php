@@ -36,9 +36,9 @@ class AuditLogController extends Controller
             $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($search));
             $pattern = "%{$escaped}%";
             $query->where(static function ($q) use ($pattern): void {
-                $q->whereRaw('LOWER(action) LIKE ?', [$pattern])
-                    ->orWhereRaw('LOWER(COALESCE(ip_address, \'\')) LIKE ?', [$pattern])
-                    ->orWhereHas('actor', static fn ($aq) => $aq->whereRaw('LOWER(name) LIKE ?', [$pattern]));
+                $q->whereRaw("LOWER(action) LIKE ? ESCAPE '\\'", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(ip_address, '')) LIKE ? ESCAPE '\\'", [$pattern])
+                    ->orWhereHas('actor', static fn ($aq) => $aq->whereRaw("LOWER(name) LIKE ? ESCAPE '\\'", [$pattern]));
             });
         }
 

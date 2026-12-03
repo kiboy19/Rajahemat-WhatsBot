@@ -143,15 +143,19 @@ export default function HealthIndex({ health }: { health: HealthSnapshot }) {
                     <div className="text-2xl font-bold text-slate-900 mt-1">{health.queues.webhook_deferred_ack}</div>
                 </div>
                 <div className="bg-white rounded-xl border border-slate-200 p-4">
-                    <div className="text-xs text-slate-500">Kampanye Dijeda / Error</div>
+                    <div className="text-xs text-slate-500">Kampanye Aktif / Dijeda / Error</div>
                     <div
-                        className={`text-2xl font-bold mt-1 ${
+                        className={`text-xl font-bold mt-1 ${
                             health.campaigns.paused_campaigns + health.campaigns.error_campaigns > 0
                                 ? 'text-amber-600'
                                 : 'text-slate-900'
                         }`}
                     >
+                        {health.campaigns.running_campaigns + health.campaigns.queued_campaigns} /{' '}
                         {health.campaigns.paused_campaigns} / {health.campaigns.error_campaigns}
+                    </div>
+                    <div className="text-[11px] text-slate-400 mt-0.5">
+                        Berjalan: {health.campaigns.running_campaigns} · Antre: {health.campaigns.queued_campaigns}
                     </div>
                 </div>
                 <Link
@@ -214,7 +218,7 @@ export default function HealthIndex({ health }: { health: HealthSnapshot }) {
                                             </span>
                                         )}
                                         <span className="text-[11px] text-slate-400 ml-auto">
-                                            Terlihat: {formatWibTime(acc.last_seen_at)} WIB
+                                            Terlihat: {acc.last_seen_at ? `${formatWibTime(acc.last_seen_at)} WIB` : 'Belum pernah'}
                                         </span>
                                     </div>
                                 </div>

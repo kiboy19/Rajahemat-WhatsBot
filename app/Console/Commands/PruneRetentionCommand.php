@@ -9,6 +9,7 @@ use App\Models\Message;
 use App\Models\WebhookEvent;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -81,12 +82,20 @@ class PruneRetentionCommand extends Command
         $prunedMessages = (clone $messageQuery)->delete();
 
         $prunedMedia = 0;
-        (clone $mediaQuery)->orderBy('id')->chunkById(200, function ($assets) use (&$prunedMedia): void {
+        $mediaDeleteFailures = 0;
+        (clone $mediaQuery)->orderBy('id')->chunkById(200, function ($assets) use (&$prunedMedia, &$mediaDeleteFailures): void {
             foreach ($assets as $asset) {
                 try {
+                    // Flysystem delete() succeeds silently when file is already absent; only genuine I/O errors throw.
                     Storage::disk($asset->disk)->delete($asset->storage_path);
-                } catch (Throwable) {
-                    // Proceed with DB cleanup if file was already removed.
+                } catch (Throwable $e) {
+                    $mediaDeleteFailures++;
+                    Log::warning('Failed to delete expired private media asset from storage; keeping DB row for retry.', [
+                        'media_asset_id' => $asset->id,
+                        'disk' => $asset->disk,
+                        'error' => mb_substr($e->getMessage(), 0, 200),
+                    ]);
+                    continue;
                 }
                 $asset->delete();
                 $prunedMedia++;
@@ -98,6 +107,7 @@ class PruneRetentionCommand extends Command
             'metadata' => [
                 'webhook_events_deleted' => $prunedWebhooks,
                 'media_assets_deleted' => $prunedMedia,
+                'media_delete_failures' => $mediaDeleteFailures,
                 'messages_deleted' => $prunedMessages,
                 'policy_days' => [
                     'webhook_events' => $webhookDays,

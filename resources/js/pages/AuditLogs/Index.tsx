@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Head, router } from '@inertiajs/react';
 import { AppLayout } from '../../layouts/AppLayout';
 import { formatWibTime } from '../../types';
@@ -29,8 +29,12 @@ interface AuditLogsPageProps {
 export default function AuditLogsIndex({ logs, actions, accounts, filters }: AuditLogsPageProps) {
     const [searchText, setSearchText] = useState(filters.search);
 
+    useEffect(() => {
+        setSearchText(filters.search);
+    }, [filters.search]);
+
     const applyFilters = (next: Partial<typeof filters>) => {
-        const merged = { ...filters, ...next };
+        const merged = { ...filters, search: searchText, ...next };
         router.get(
             '/audit-logs',
             {
