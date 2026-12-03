@@ -12,7 +12,7 @@ class DockerAndNginxSecurityConfigTest extends TestCase
 
         $this->assertNotFalse($compose);
         $this->assertStringContainsString('internal: true', $compose);
-        $this->assertStringContainsString('devlikeapro/waha:2026.6.1', $compose);
+        $this->assertStringContainsString('devlikeapro/waha:gows', $compose);
         $this->assertStringContainsString('--queue=inbound,admin', $compose);
         $this->assertStringContainsString('--queue=broadcast', $compose);
         $this->assertStringContainsString('--tries=1', $compose);

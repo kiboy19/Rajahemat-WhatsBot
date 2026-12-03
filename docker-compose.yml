@@ -85,7 +85,7 @@ services:
       - backend_internal
 
   waha:
-    image: devlikeapro/waha:2026.6.1
+    image: ${WAHA_PINNED_IMAGE:-devlikeapro/waha:gows}
     restart: unless-stopped
     environment:
       WAHA_BASE_URL: "http://waha:3000"
