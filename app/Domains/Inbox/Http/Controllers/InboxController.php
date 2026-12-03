@@ -105,7 +105,7 @@ class InboxController extends Controller
         $messages = [];
 
         if ($conversation !== null) {
-            $conversation->load(['whatsappAccount', 'contact', 'assignedAdmin:id,name']);
+            $conversation->load(['whatsappAccount', 'contact.consent', 'assignedAdmin:id,name']);
             $selectedConversation = [
                 'id' => $conversation->id,
                 'whatsapp_account_id' => $conversation->whatsapp_account_id,
@@ -123,6 +123,7 @@ class InboxController extends Controller
                     'external_chat_id' => $conversation->contact?->external_chat_id,
                     'identity_needs_review' => (bool) $conversation->contact?->identity_needs_review,
                     'tags' => $conversation->contact?->tags ?? [],
+                    'consent_status' => $conversation->contact?->consent?->status ?? 'unknown',
                 ],
             ];
 
