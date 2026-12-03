@@ -163,5 +163,27 @@ class InertiaPagesRenderTest extends TestCase
                 ->has('statusCounts')
                 ->has('recipients')
             );
+
+        $this->actingAs($owner)
+            ->get('/health')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Health/Index')
+                ->has('health.scheduler')
+                ->has('health.queues')
+                ->has('health.accounts', 1)
+                ->has('health.campaigns')
+                ->has('health.retention')
+            );
+
+        $this->actingAs($owner)
+            ->get('/audit-logs')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('AuditLogs/Index')
+                ->has('logs')
+                ->has('actions')
+                ->has('accounts', 1)
+            );
     }
 }

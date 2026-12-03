@@ -15,31 +15,36 @@ export function AppLayout({ title, children, fullHeight = false }: AppLayoutProp
 
     const navItems = [
         { label: 'Inbox Bersama', href: '/inbox', show: true },
-        { label: 'Nomor WhatsApp & QR', href: '/accounts', show: user?.role === 'owner' },
+        { label: 'Nomor WA & QR', href: '/accounts', show: user?.role === 'owner' },
         { label: 'Kontak & Izin', href: '/contacts', show: user?.role === 'owner' },
         { label: 'Kampanye', href: '/campaigns', show: user?.role === 'owner' },
-        { label: 'Pengguna & Akses', href: '/users', show: user?.role === 'owner' },
+        { label: 'Kesehatan', href: '/health', show: user?.role === 'owner' },
+        { label: 'Audit Log', href: '/audit-logs', show: user?.role === 'owner' },
+        { label: 'Pengguna', href: '/users', show: user?.role === 'owner' },
     ].filter((item) => item.show);
 
     return (
         <div className={`min-h-screen flex flex-col bg-slate-50 text-slate-900 ${fullHeight ? 'h-screen overflow-hidden' : ''}`}>
-            <header className="bg-white border-b border-slate-200 px-4 sm:px-6 h-14 flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-6">
-                    <Link href="/inbox" className="flex items-center gap-2 font-semibold text-slate-900">
+            <header className="bg-white border-b border-slate-200 px-4 sm:px-6 min-h-14 py-2 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-4 min-w-0 flex-1">
+                    <Link href="/inbox" className="flex items-center gap-2 font-semibold text-slate-900 shrink-0">
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-600 text-white text-sm font-bold">
                             RH
                         </span>
-                        <span className="tracking-tight">Rajahemat WhatsBOT</span>
+                        <span className="tracking-tight hidden sm:inline">Rajahemat WhatsBOT</span>
                     </Link>
 
-                    <nav className="flex items-center gap-1" aria-label="Navigasi utama">
+                    <nav
+                        className="flex items-center gap-1 overflow-x-auto max-w-full pb-0.5"
+                        aria-label="Navigasi utama"
+                    >
                         {navItems.map((item) => {
                             const active = currentPath.startsWith(item.href);
                             return (
                                 <Link
                                     key={item.href}
                                     href={item.href}
-                                    className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                                    className={`px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium whitespace-nowrap transition-colors shrink-0 ${
                                         active
                                             ? 'bg-emerald-50 text-emerald-700'
                                             : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
