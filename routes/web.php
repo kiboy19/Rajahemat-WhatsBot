@@ -69,6 +69,11 @@ Route::middleware(['auth', 'active'])->group(function (): void {
 
     Route::get('/contacts', [ContactController::class, 'index'])->name('contacts.index');
     Route::post('/contacts/import', [ContactController::class, 'import'])->name('contacts.import');
+    Route::post('/contacts/waha-sync/preview', [ContactController::class, 'previewWahaSync'])
+        ->middleware('throttle:10,1')
+        ->name('contacts.waha-sync.preview');
+    Route::post('/contacts/waha-sync/commit', [ContactController::class, 'commitWahaSync'])
+        ->name('contacts.waha-sync.commit');
     Route::patch('/contacts/{contact}/tags', [ContactController::class, 'updateTags'])->name('contacts.tags.update');
     Route::post('/contacts/{contact}/consent', [ContactController::class, 'updateConsent'])->name('contacts.consent.update');
     Route::post('/contacts/{contact}/merge', [ContactController::class, 'merge'])->name('contacts.merge');

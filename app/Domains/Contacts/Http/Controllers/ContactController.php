@@ -4,6 +4,9 @@ namespace App\Domains\Contacts\Http\Controllers;
 
 use App\Domains\Contacts\Services\ConsentService;
 use App\Domains\Contacts\Services\ContactCsvImportService;
+use App\Domains\Contacts\Services\WahaContactSyncService;
+use App\Domains\Waha\Exceptions\WahaAmbiguousTimeoutException;
+use App\Domains\Waha\Exceptions\WahaClientException;
 use App\Http\Controllers\Controller;
 use App\Models\Contact;
 use App\Models\ContactConsent;
@@ -12,6 +15,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -21,6 +25,7 @@ class ContactController extends Controller
     public function __construct(
         private readonly ConsentService $consentService,
         private readonly ContactCsvImportService $csvImporter,
+        private readonly WahaContactSyncService $wahaSync,
     ) {}
 
     public function index(Request $request): Response
@@ -34,7 +39,16 @@ class ContactController extends Controller
 
         $accounts = WhatsappAccount::query()
             ->orderBy('id')
-            ->get(['id', 'label', 'waha_session_name', 'connection_status']);
+            ->get(['id', 'label', 'waha_session_name', 'connection_status', 'requires_manual_verification'])
+            ->map(static fn (WhatsappAccount $a): array => [
+                'id' => $a->id,
+                'label' => $a->label,
+                'waha_session_name' => $a->waha_session_name,
+                'connection_status' => $a->connection_status,
+                'requires_manual_verification' => $a->requires_manual_verification,
+                'can_sync' => $a->canSendOutbound(),
+            ])
+            ->values();
 
         $query = Contact::query()
             ->with(['whatsappAccount:id,label', 'consent'])
@@ -68,7 +82,9 @@ class ContactController extends Controller
             });
         }
 
-        $contacts = $query->limit(200)->get()->map(static fn (Contact $c): array => [
+        $paginator = $query->paginate(50)->withQueryString();
+
+        $contacts = $paginator->getCollection()->map(static fn (Contact $c): array => [
             'id' => $c->id,
             'whatsapp_account_id' => $c->whatsapp_account_id,
             'account_label' => $c->whatsappAccount?->label ?? '-',
@@ -82,7 +98,7 @@ class ContactController extends Controller
             'consent_source' => $c->consent?->source,
             'consented_at' => $c->consent?->consented_at?->toIso8601String(),
             'revoked_at' => $c->consent?->revoked_at?->toIso8601String(),
-        ]);
+        ])->values();
 
         // Candidate phone targets per account represented by @lid contacts (prevents cross-account starvation)
         $lidAccountIds = $contacts
@@ -106,6 +122,14 @@ class ContactController extends Controller
         return Inertia::render('Contacts/Index', [
             'accounts' => $accounts,
             'contacts' => $contacts,
+            'pagination' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'from' => $paginator->firstItem(),
+                'to' => $paginator->lastItem(),
+            ],
             'mergeTargets' => $mergeTargets->values(),
             'filters' => [
                 'account_id' => $accountId,
@@ -114,7 +138,78 @@ class ContactController extends Controller
                 'search' => $search,
             ],
             'importSummary' => $request->session()->get('importSummary'),
+            'syncSummary' => $request->session()->get('syncSummary'),
         ]);
+    }
+
+    public function previewWahaSync(Request $request): JsonResponse
+    {
+        Gate::authorize('manage', Contact::class);
+
+        $data = $request->validate([
+            'whatsapp_account_id' => ['required', 'integer', Rule::exists('whatsapp_accounts', 'id')],
+            'source' => ['required', Rule::in(WahaContactSyncService::SOURCES)],
+        ]);
+
+        $account = WhatsappAccount::query()->findOrFail($data['whatsapp_account_id']);
+
+        try {
+            $preview = $this->wahaSync->preview(
+                actor: $request->user(),
+                account: $account,
+                source: $data['source'],
+            );
+        } catch (WahaClientException|WahaAmbiguousTimeoutException $e) {
+            Log::warning('WAHA contact sync preview failed', [
+                'whatsapp_account_id' => $account->id,
+                'source' => $data['source'],
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'message' => 'Gagal menarik kontak dari WhatsApp. Pastikan sesi WhatsApp sedang aktif (Working) lalu coba beberapa saat lagi.',
+            ], 502);
+        }
+
+        return response()->json($preview->toArray());
+    }
+
+    public function commitWahaSync(Request $request): RedirectResponse
+    {
+        Gate::authorize('manage', Contact::class);
+
+        $data = $request->validate([
+            'whatsapp_account_id' => ['required', 'integer', Rule::exists('whatsapp_accounts', 'id')],
+            'sync_token' => ['required', 'string', 'max:100'],
+            'selected_keys' => ['required', 'array', 'min:1', 'max:'.WahaContactSyncService::MAX_PREVIEW_ITEMS],
+            'selected_keys.*' => ['string', 'max:40'],
+            'mark_opted_in' => ['sometimes', 'boolean'],
+            'extra_tags' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $result = $this->wahaSync->commit(
+            actor: $request->user(),
+            syncToken: $data['sync_token'],
+            accountId: (int) $data['whatsapp_account_id'],
+            selectedKeys: array_values($data['selected_keys']),
+            markOptedIn: (bool) ($data['mark_opted_in'] ?? true),
+            extraTagsRaw: (string) ($data['extra_tags'] ?? ''),
+            ipAddress: $request->ip(),
+        );
+
+        $msg = "Sinkronisasi WhatsApp selesai: {$result->created} baru, {$result->updated} diperbarui, {$result->optedInApplied} Opt-In diterapkan";
+        if ($result->skippedOptedOut > 0) {
+            $msg .= ", {$result->skippedOptedOut} kontak Opt-Out dilindungi (tidak diubah)";
+        }
+
+        return back()
+            ->with('success', $msg.'.')
+            ->with('syncSummary', [
+                'created' => $result->created,
+                'updated' => $result->updated,
+                'opted_in_applied' => $result->optedInApplied,
+                'skipped_opted_out' => $result->skippedOptedOut,
+            ]);
     }
 
     public function import(Request $request): RedirectResponse

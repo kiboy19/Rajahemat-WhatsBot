@@ -7,6 +7,7 @@ use App\Domains\Waha\Contracts\WahaContactDirectoryInterface;
 use App\Domains\Waha\Data\WahaChatEntry;
 use App\Domains\Waha\Data\WahaContactEntry;
 use App\Domains\Waha\Data\WahaLidMapping;
+use App\Domains\Waha\Exceptions\WahaClientException;
 use App\Models\AuditLog;
 use App\Models\ConsentHistory;
 use App\Models\Contact;
@@ -15,6 +16,7 @@ use App\Models\User;
 use App\Models\WhatsappAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
 
 class WahaContactSyncTest extends TestCase
@@ -381,5 +383,145 @@ class WahaContactSyncTest extends TestCase
         $this->assertSame(1, $result->updated);
         $this->assertSame(ContactConsent::STATUS_OPTED_IN, $phoneContact->fresh()->consent->status);
         $this->assertNull($separateLid->fresh()->phone_e164);
+    }
+
+    public function test_http_endpoints_enforce_owner_rbac_handle_waha_errors_and_complete_preview_commit_flow(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $admin = User::factory()->admin()->create();
+        $account = $this->makeWorkingAccount();
+        $admin->assignedWhatsappAccounts()->attach($account->id);
+
+        $state = new \stdClass;
+        $state->shouldFail = false;
+
+        $this->app->instance(WahaContactDirectoryInterface::class, new class($state) implements WahaContactDirectoryInterface
+        {
+            public function __construct(private readonly \stdClass $state) {}
+
+            public function listContacts(string $sessionName, int $limit = 500, int $offset = 0): array
+            {
+                if ($this->state->shouldFail) {
+                    throw new WahaClientException('WAHA API error (500): Internal error', 500);
+                }
+
+                return $offset === 0 ? [
+                    new WahaContactEntry('628120000011@c.us', '+628120000011', 'Ibu Rina', null, false, false, true),
+                    new WahaContactEntry('628120000012@c.us', '+628120000012', 'Pak Dedi', null, false, false, true),
+                ] : [];
+            }
+
+            public function listChats(string $sessionName, int $limit = 500, int $offset = 0): array
+            {
+                return [];
+            }
+
+            public function listLids(string $sessionName, int $limit = 1000, int $offset = 0): array
+            {
+                return [];
+            }
+        });
+
+        // Admin receives 403
+        $this->actingAs($admin)
+            ->postJson('/contacts/waha-sync/preview', [
+                'whatsapp_account_id' => $account->id,
+                'source' => 'both',
+            ])
+            ->assertStatus(403);
+
+        $this->actingAs($admin)
+            ->post('/contacts/waha-sync/commit', [
+                'whatsapp_account_id' => $account->id,
+                'sync_token' => 'fake',
+                'selected_keys' => ['628120000001'],
+            ])
+            ->assertStatus(403);
+
+        // Owner preview -> commit happy path
+        $previewRes = $this->actingAs($owner)
+            ->postJson('/contacts/waha-sync/preview', [
+                'whatsapp_account_id' => $account->id,
+                'source' => 'contacts',
+            ])
+            ->assertOk()
+            ->assertJsonPath('counts.total', 2)
+            ->assertJsonPath('counts.new', 2);
+
+        $token = (string) $previewRes->json('sync_token');
+        $this->assertNotEmpty($token);
+
+        $this->actingAs($owner)
+            ->post('/contacts/waha-sync/commit', [
+                'whatsapp_account_id' => $account->id,
+                'sync_token' => $token,
+                'selected_keys' => ['628120000011'],
+                'mark_opted_in' => true,
+                'extra_tags' => 'promo-lebaran',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success')
+            ->assertSessionHas('syncSummary.created', 1);
+
+        $this->assertDatabaseHas('contacts', ['phone_e164' => '+628120000011']);
+        $this->assertDatabaseMissing('contacts', ['phone_e164' => '+628120000012']);
+
+        // WAHA client failure returns 502 with friendly error
+        $state->shouldFail = true;
+
+        $this->actingAs($owner)
+            ->postJson('/contacts/waha-sync/preview', [
+                'whatsapp_account_id' => $account->id,
+                'source' => 'contacts',
+            ])
+            ->assertStatus(502)
+            ->assertJsonStructure(['message']);
+    }
+
+    public function test_contacts_index_paginates_50_per_page_and_exposes_can_sync_flag(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $working = $this->makeWorkingAccount('CS Aktif', 'cs_aktif', '+628110000001');
+        $disconnected = WhatsappAccount::create([
+            'label' => 'CS Mati',
+            'waha_session_name' => 'cs_mati',
+            'connection_status' => WhatsappAccount::STATUS_DISCONNECTED,
+            'requires_manual_verification' => false,
+        ]);
+
+        for ($i = 1; $i <= 55; $i++) {
+            $digits = '62813'.str_pad((string) $i, 8, '0', STR_PAD_LEFT);
+            Contact::create([
+                'whatsapp_account_id' => $working->id,
+                'external_chat_id' => "{$digits}@c.us",
+                'phone_e164' => "+{$digits}",
+                'display_name' => "Kontak {$i}",
+                'tags' => [],
+            ]);
+        }
+
+        $this->actingAs($owner)
+            ->get('/contacts')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Contacts/Index')
+                ->has('contacts', 50)
+                ->where('pagination.current_page', 1)
+                ->where('pagination.last_page', 2)
+                ->where('pagination.total', 55)
+                ->where('pagination.per_page', 50)
+                ->where('accounts.0.can_sync', true)
+                ->where('accounts.1.can_sync', false)
+            );
+
+        $this->actingAs($owner)
+            ->get('/contacts?page=2')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Contacts/Index')
+                ->has('contacts', 5)
+                ->where('pagination.current_page', 2)
+                ->where('pagination.total', 55)
+            );
     }
 }
