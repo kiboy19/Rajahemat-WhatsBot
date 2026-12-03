@@ -246,8 +246,8 @@ export default function CampaignsCreate({
                             </div>
 
                             {form.data.content_type === 'image' && (
-                                <div>
-                                    <label className="block text-xs font-medium text-slate-600 mb-1">
+                                <div className="space-y-1.5">
+                                    <label className="block text-xs font-medium text-slate-600">
                                         Gambar Promo (JPEG / PNG / WebP, maks 5 MB)
                                     </label>
                                     <input
@@ -256,6 +256,26 @@ export default function CampaignsCreate({
                                         onChange={onImageChange}
                                         className="w-full text-xs text-slate-700"
                                     />
+                                    {form.data.image && (
+                                        <div className="flex items-center justify-between rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-1.5 text-xs text-emerald-800">
+                                            <span className="truncate">
+                                                Terpilih: <strong>{form.data.image.name}</strong> ({(form.data.image.size / 1024).toFixed(1)} KB)
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (imagePreviewUrl) {
+                                                        URL.revokeObjectURL(imagePreviewUrl);
+                                                    }
+                                                    setImagePreviewUrl(null);
+                                                    form.setData('image', null);
+                                                }}
+                                                className="text-rose-600 hover:underline ml-2 shrink-0"
+                                            >
+                                                Hapus
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>
                             )}
 

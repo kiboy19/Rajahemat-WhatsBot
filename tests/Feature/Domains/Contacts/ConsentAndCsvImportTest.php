@@ -262,6 +262,17 @@ class ConsentAndCsvImportTest extends TestCase
         $this->assertEqualsCanonicalizing(['reseller', 'jakarta'], $newContact->tags);
         $this->assertSame(ContactConsent::STATUS_OPTED_IN, $newContact->consent->status);
         $this->assertSame(1, $newContact->consent->histories()->count());
+
+        // Multiline quoted CSV cell + Excel-stripped leading zero (812...) normalizes to +62812...
+        $csv2 = "phone,display_name,tags\n"
+            ."81599998888,\"Ibu Sari\nToko Maju\",vip\n";
+        $res2 = app(ContactCsvImportService::class)->importFromString($owner, $account, $csv2, markOptedIn: true);
+        $this->assertSame(1, $res2->created);
+        $this->assertSame(0, $res2->invalidRows);
+        $excelContact = Contact::where('whatsapp_account_id', $account->id)
+            ->where('phone_e164', '+6281599998888')
+            ->firstOrFail();
+        $this->assertStringContainsString('Toko Maju', (string) $excelContact->display_name);
     }
 
     public function test_manual_re_opt_in_requires_mandatory_audit_note_and_logs_history(): void
@@ -355,5 +366,34 @@ class ConsentAndCsvImportTest extends TestCase
         $this->assertDatabaseMissing('contacts', ['id' => $lidContact->id]);
         $this->assertSame($merged->id, $lidMsg->fresh()->conversation->contact_id);
         $this->assertTrue(AuditLog::where('action', 'contact.lid_merged')->exists());
+
+        // Merging opted_in @lid into unknown target upgrades target to opted_in
+        $unknownTarget = Contact::create([
+            'whatsapp_account_id' => $account->id,
+            'external_chat_id' => '628777777777@c.us',
+            'phone_e164' => '+628777777777',
+        ]);
+        ContactConsent::create([
+            'whatsapp_account_id' => $account->id,
+            'contact_id' => $unknownTarget->id,
+            'status' => ContactConsent::STATUS_UNKNOWN,
+            'source' => ContactConsent::SOURCE_MANUAL_DASHBOARD,
+        ]);
+        $optedInLid = Contact::create([
+            'whatsapp_account_id' => $account->id,
+            'external_chat_id' => '111222333@lid',
+            'external_lid' => '111222333@lid',
+            'identity_needs_review' => true,
+        ]);
+        ContactConsent::create([
+            'whatsapp_account_id' => $account->id,
+            'contact_id' => $optedInLid->id,
+            'status' => ContactConsent::STATUS_OPTED_IN,
+            'source' => ContactConsent::SOURCE_MANUAL_DASHBOARD,
+            'consented_at' => now('UTC'),
+        ]);
+
+        $mergedUp = app(ConsentService::class)->mergeLidContact($owner, $account, $optedInLid, $unknownTarget);
+        $this->assertSame(ContactConsent::STATUS_OPTED_IN, $mergedUp->consent->status);
     }
 }

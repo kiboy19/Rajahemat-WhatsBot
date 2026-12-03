@@ -46,6 +46,18 @@ interface ShowCampaignProps {
     statusFilter: string;
 }
 
+const CAMPAIGN_STATUS_LABELS: Record<string, string> = {
+    draft: 'Draf',
+    scheduled: 'Terjadwal',
+    queued: 'Antre',
+    running: 'Sedang Berjalan',
+    paused: 'Dijeda',
+    completed: 'Selesai',
+    completed_with_errors: 'Selesai (Ada Error)',
+    cancelled: 'Dibatalkan',
+    expired: 'Kedaluwarsa',
+};
+
 const RECIPIENT_STATUS_META: Record<string, { label: string; cls: string }> = {
     pending: { label: 'Menunggu', cls: 'bg-slate-100 text-slate-700' },
     paused: { label: 'Dijeda', cls: 'bg-amber-100 text-amber-800' },
@@ -69,9 +81,17 @@ export default function CampaignsShow({
     const [confirmSendMode, setConfirmSendMode] = useState<'now' | 'scheduled'>('now');
     const [confirmScheduledWib, setConfirmScheduledWib] = useState('');
     const [confirmExpiresWib, setConfirmExpiresWib] = useState('');
+    const [busy, setBusy] = useState(false);
+
+    const postAction = (url: string, data?: Record<string, unknown>) => {
+        router.post(url, data as never, {
+            onStart: () => setBusy(true),
+            onFinish: () => setBusy(false),
+        });
+    };
 
     const shouldPoll = ['running', 'queued'].includes(campaign.status);
-    useInboxPolling(['campaign', 'statusCounts', 'recipients'], 5000, !shouldPoll);
+    useInboxPolling(['campaign', 'statusCounts', 'recipients'], 5000, !shouldPoll || busy);
 
     const filterByStatus = (st: string) => {
         router.get(
@@ -83,7 +103,7 @@ export default function CampaignsShow({
 
     const submitDraftConfirm = (e: FormEvent) => {
         e.preventDefault();
-        router.post(`/campaigns/${campaign.id}/confirm`, {
+        postAction(`/campaigns/${campaign.id}/confirm`, {
             send_mode: confirmSendMode,
             scheduled_at_wib: confirmScheduledWib || null,
             expires_at_wib: confirmExpiresWib || null,
@@ -96,7 +116,7 @@ export default function CampaignsShow({
             window.alert('Catatan audit wajib diisi sebelum menyelesaikan status Perlu Tinjauan.');
             return;
         }
-        router.post(`/campaigns/${campaign.id}/recipients/${recipientId}/resolve`, {
+        postAction(`/campaigns/${campaign.id}/recipients/${recipientId}/resolve`, {
             decision,
             note,
         });
@@ -116,8 +136,9 @@ export default function CampaignsShow({
                     {['queued', 'running'].includes(campaign.status) && (
                         <button
                             type="button"
-                            onClick={() => router.post(`/campaigns/${campaign.id}/pause`)}
-                            className="px-3 py-1.5 rounded-lg bg-amber-500 text-white font-semibold hover:bg-amber-600"
+                            disabled={busy}
+                            onClick={() => postAction(`/campaigns/${campaign.id}/pause`)}
+                            className="px-3 py-1.5 rounded-lg bg-amber-500 text-white font-semibold hover:bg-amber-600 disabled:opacity-50"
                         >
                             Jeda Kampanye
                         </button>
@@ -125,8 +146,9 @@ export default function CampaignsShow({
                     {campaign.status === 'paused' && (
                         <button
                             type="button"
-                            onClick={() => router.post(`/campaigns/${campaign.id}/resume`)}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700"
+                            disabled={busy}
+                            onClick={() => postAction(`/campaigns/${campaign.id}/resume`)}
+                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50"
                         >
                             Lanjutkan Kampanye
                         </button>
@@ -134,12 +156,13 @@ export default function CampaignsShow({
                     {['draft', 'scheduled', 'queued', 'running', 'paused'].includes(campaign.status) && (
                         <button
                             type="button"
+                            disabled={busy}
                             onClick={() => {
                                 if (window.confirm('Batalkan kampanye ini? Penerima yang belum terkirim akan dibatalkan.')) {
-                                    router.post(`/campaigns/${campaign.id}/cancel`);
+                                    postAction(`/campaigns/${campaign.id}/cancel`);
                                 }
                             }}
-                            className="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50"
+                            className="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50 disabled:opacity-50"
                         >
                             Batalkan Kampanye
                         </button>
@@ -159,8 +182,8 @@ export default function CampaignsShow({
             <section className="bg-white rounded-xl border border-slate-200 p-5 mb-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div className="lg:col-span-7 space-y-2 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-white font-semibold uppercase">
-                            {campaign.status}
+                        <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-white font-semibold">
+                            {CAMPAIGN_STATUS_LABELS[campaign.status] ?? campaign.status}
                         </span>
                         <span className="text-slate-600">
                             Pengirim: <strong>{campaign.account_label}</strong>
@@ -170,6 +193,11 @@ export default function CampaignsShow({
                             Total Snapshot: <strong>{campaign.total_recipients}</strong> penerima
                         </span>
                     </div>
+                    {!campaign.account_can_send && ['scheduled', 'queued', 'paused'].includes(campaign.status) && (
+                        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800">
+                            Nomor pengirim belum siap kirim (pastikan sesi <strong>Working</strong> &amp; terverifikasi) agar kampanye dapat berjalan.
+                        </div>
+                    )}
                     {campaign.paused_reason && campaign.status === 'paused' && (
                         <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800">
                             Alasan jeda: <strong>{campaign.paused_reason}</strong>
@@ -279,12 +307,13 @@ export default function CampaignsShow({
                         </div>
                         <button
                             type="button"
+                            disabled={busy}
                             onClick={() =>
-                                router.post(`/campaigns/${campaign.id}/retry-failed`, {
+                                postAction(`/campaigns/${campaign.id}/retry-failed`, {
                                     expires_at_wib: retryExpiresWib || null,
                                 })
                             }
-                            className="px-3.5 py-2 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700"
+                            className="px-3.5 py-2 rounded-lg bg-rose-600 text-white font-semibold hover:bg-rose-700 disabled:opacity-50"
                         >
                             Ulangi Penerima Gagal
                         </button>
@@ -376,10 +405,11 @@ export default function CampaignsShow({
                                                 <div className="space-y-1.5 text-left max-w-xs ml-auto">
                                                     <button
                                                         type="button"
+                                                        disabled={busy}
                                                         onClick={() =>
-                                                            router.post(`/campaigns/${campaign.id}/recipients/${r.id}/check-waha`)
+                                                            postAction(`/campaigns/${campaign.id}/recipients/${r.id}/check-waha`)
                                                         }
-                                                        className="w-full px-2.5 py-1 rounded bg-sky-600 text-white text-[11px] font-semibold hover:bg-sky-700"
+                                                        className="w-full px-2.5 py-1 rounded bg-sky-600 text-white text-[11px] font-semibold hover:bg-sky-700 disabled:opacity-50"
                                                     >
                                                         Cek Status di WAHA
                                                     </button>
@@ -395,16 +425,18 @@ export default function CampaignsShow({
                                                     <div className="flex gap-1.5">
                                                         <button
                                                             type="button"
+                                                            disabled={busy}
                                                             onClick={() => handleManualResolve(r.id, 'mark_sent')}
-                                                            className="flex-1 px-2 py-1 rounded bg-emerald-600 text-white text-[11px] font-medium hover:bg-emerald-700"
+                                                            className="flex-1 px-2 py-1 rounded bg-emerald-600 text-white text-[11px] font-medium hover:bg-emerald-700 disabled:opacity-50"
                                                         >
                                                             Tandai Terkirim
                                                         </button>
                                                         {!['cancelled', 'expired'].includes(campaign.status) && (
                                                             <button
                                                                 type="button"
+                                                                disabled={busy}
                                                                 onClick={() => handleManualResolve(r.id, 'retry')}
-                                                                className="flex-1 px-2 py-1 rounded bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700"
+                                                                className="flex-1 px-2 py-1 rounded bg-amber-600 text-white text-[11px] font-medium hover:bg-amber-700 disabled:opacity-50"
                                                             >
                                                                 Ulangi Kirim
                                                             </button>

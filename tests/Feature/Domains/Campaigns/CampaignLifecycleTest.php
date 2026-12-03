@@ -134,13 +134,19 @@ class CampaignLifecycleTest extends TestCase
             $this->assertArrayHasKey('audience', $e->errors());
         }
 
-        // expires_at <= scheduled_at -> rejected
+        // expires_at <= scheduled_at & past scheduled_at -> rejected
         $draft = $service->createDraft($owner, $account, [
             'name' => 'Bad Expiry',
             'content_type' => Campaign::CONTENT_TEXT,
             'body_snapshot' => 'Halo',
             'audience_filter_snapshot' => ['tags' => ['vip']],
         ]);
+        try {
+            $service->confirm($owner, $draft, CarbonImmutable::now('UTC')->subMinutes(10), CarbonImmutable::now('UTC')->addHours(4));
+            $this->fail('Expected ValidationException when scheduled_at is in the past.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('scheduled_at_wib', $e->errors());
+        }
         $sched = CarbonImmutable::now('UTC')->addHours(4);
         try {
             $service->confirm($owner, $draft, $sched, $sched->subHour());

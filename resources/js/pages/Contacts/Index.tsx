@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { AppLayout } from '../../layouts/AppLayout';
 import { formatWibTime, type SharedProps } from '../../types';
@@ -88,6 +88,8 @@ export default function ContactsIndex({
     const [mergeTargetByContact, setMergeTargetByContact] = useState<Record<number, string>>({});
     const [historyDrawer, setHistoryDrawer] = useState<{ contact: ContactRow; rows: ConsentHistoryRow[] } | null>(null);
     const [loadingHistory, setLoadingHistory] = useState(false);
+    const [historyError, setHistoryError] = useState<string | null>(null);
+    const csvFileInputRef = useRef<HTMLInputElement | null>(null);
 
     const importForm = useForm({
         whatsapp_account_id: accounts[0]?.id ?? ('' as string | number),
@@ -113,7 +115,12 @@ export default function ContactsIndex({
         e.preventDefault();
         importForm.post('/contacts/import', {
             forceFormData: true,
-            onSuccess: () => importForm.reset('csv_file'),
+            onSuccess: () => {
+                importForm.reset('csv_file');
+                if (csvFileInputRef.current) {
+                    csvFileInputRef.current.value = '';
+                }
+            },
         });
     };
 
@@ -151,14 +158,19 @@ export default function ContactsIndex({
 
     const openHistory = async (c: ContactRow) => {
         setLoadingHistory(true);
+        setHistoryError(null);
         try {
             const res = await fetch(`/contacts/${c.id}/consent-history`, {
                 headers: { Accept: 'application/json' },
             });
-            if (res.ok) {
-                const json = await res.json();
-                setHistoryDrawer({ contact: c, rows: json.histories ?? [] });
+            if (!res.ok) {
+                setHistoryError(`Gagal memuat riwayat persetujuan (HTTP ${res.status}).`);
+                return;
             }
+            const json = await res.json();
+            setHistoryDrawer({ contact: c, rows: json.histories ?? [] });
+        } catch {
+            setHistoryError('Gagal terhubung ke server saat memuat riwayat persetujuan.');
         } finally {
             setLoadingHistory(false);
         }
@@ -196,6 +208,7 @@ export default function ContactsIndex({
                     <div className="md:col-span-4">
                         <label className="block text-xs font-medium text-slate-600 mb-1">File CSV (maks 2 MB)</label>
                         <input
+                            ref={csvFileInputRef}
                             type="file"
                             accept=".csv,text/csv,text/plain"
                             required
@@ -310,11 +323,12 @@ export default function ContactsIndex({
                 </form>
             </div>
 
-            {(pageErrors.target_contact_id || pageErrors.contact || pageErrors.csv_file) && (
+            {(pageErrors.target_contact_id || pageErrors.contact || pageErrors.csv_file || historyError) && (
                 <div className="mb-4 rounded-lg bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs text-rose-700 space-y-1">
                     {pageErrors.target_contact_id && <div>{pageErrors.target_contact_id}</div>}
                     {pageErrors.contact && <div>{pageErrors.contact}</div>}
                     {pageErrors.csv_file && <div>{pageErrors.csv_file}</div>}
+                    {historyError && <div>{historyError}</div>}
                 </div>
             )}
 

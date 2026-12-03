@@ -140,9 +140,13 @@ class CampaignLifecycleService
         ?string $ipAddress = null,
     ): Campaign {
         $nowUtc = CarbonImmutable::now('UTC');
-        $effectiveStart = ($scheduledAtUtc !== null && $scheduledAtUtc->greaterThan($nowUtc))
-            ? $scheduledAtUtc
-            : $nowUtc;
+        if ($scheduledAtUtc !== null && ! $scheduledAtUtc->greaterThan($nowUtc)) {
+            throw ValidationException::withMessages([
+                'scheduled_at_wib' => 'Jadwal kirim (WIB) harus lebih besar dari waktu sekarang.',
+            ]);
+        }
+
+        $effectiveStart = $scheduledAtUtc ?? $nowUtc;
 
         $resolvedExpiresAt = $expiresAtUtc ?? $effectiveStart->addHours(24);
         if (! $resolvedExpiresAt->greaterThan($nowUtc) || ! $resolvedExpiresAt->greaterThan($effectiveStart)) {

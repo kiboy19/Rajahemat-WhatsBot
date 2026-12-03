@@ -250,8 +250,12 @@ class CampaignReconciliationService
         $newStatus = $confirmed ? CampaignRecipient::STATUS_CONFIRMED : CampaignRecipient::STATUS_SUBMITTED;
         $now = CarbonImmutable::now('UTC');
 
-        DB::transaction(function () use ($actor, $campaign, $recipient, $providerMessageId, $newStatus, $confirmed, $ackLevel, $source, $ipAddress, $now): void {
+        $updated = DB::transaction(function () use ($actor, $campaign, $recipient, $providerMessageId, $newStatus, $confirmed, $ackLevel, $source, $ipAddress, $now): bool {
             $locked = CampaignRecipient::query()->whereKey($recipient->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== CampaignRecipient::STATUS_NEEDS_REVIEW) {
+                return false;
+            }
+
             $locked->update([
                 'status' => $newStatus,
                 'provider_message_id' => $providerMessageId,
@@ -276,7 +280,18 @@ class CampaignReconciliationService
                 'ip_address' => $ipAddress,
                 'created_at' => $now,
             ]);
+
+            return true;
         });
+
+        if (! $updated) {
+            return [
+                'resolved' => true,
+                'status' => $recipient->fresh()->status,
+                'source' => $source,
+                'message' => 'Status penerima sudah direkonsiliasi sebelumnya.',
+            ];
+        }
 
         $this->lifecycle->recalculateStatus($campaign);
 

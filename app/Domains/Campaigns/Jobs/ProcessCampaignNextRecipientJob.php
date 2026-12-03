@@ -110,7 +110,6 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
             $claimed->update([
                 'status' => CampaignRecipient::STATUS_PROCESSING,
                 'claimed_at' => now('UTC'),
-                'attempt_count' => $claimed->attempt_count + 1,
             ]);
 
             return $claimed->fresh();
@@ -184,160 +183,200 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
             ->where('contact_id', $recipient->contact_id)
             ->value('status');
 
-        if ($consentStatus !== ContactConsent::STATUS_OPTED_IN) {
-            $recipient->update([
-                'status' => CampaignRecipient::STATUS_SKIPPED_OR_CANCELLED,
-                'skip_or_fail_reason' => 'opted_out_before_send',
-            ]);
+            if ($consentStatus !== ContactConsent::STATUS_OPTED_IN) {
+                $recipient->update([
+                    'status' => CampaignRecipient::STATUS_SKIPPED_OR_CANCELLED,
+                    'skip_or_fail_reason' => 'opted_out_before_send',
+                ]);
 
-            return [true, 0];
-        }
+                return $this->nextStepOrFinalize($guardCampaign, $lifecycle, delaySec: 0);
+            }
 
-        // Call WAHA (single attempt, $tries = 1)
-        try {
-            if ($guardCampaign->content_type === Campaign::CONTENT_IMAGE && $guardCampaign->mediaAsset !== null) {
-                $base64 = $mediaService->readAsBase64($guardCampaign->mediaAsset);
-                $result = $gateway->sendImage(
-                    sessionName: $guardAccount->waha_session_name,
-                    chatId: $recipient->target_chat_id_snapshot,
-                    mimeType: $guardCampaign->mediaAsset->mime_type,
-                    base64Data: $base64,
-                    caption: $guardCampaign->body_snapshot,
-                    filename: $guardCampaign->mediaAsset->original_filename,
+            // Increment attempt_count only when actually attempting WAHA send
+            $recipient->increment('attempt_count');
+
+            // Call WAHA (single attempt, $tries = 1)
+            try {
+                if ($guardCampaign->content_type === Campaign::CONTENT_IMAGE && $guardCampaign->mediaAsset !== null) {
+                    $base64 = $mediaService->readAsBase64($guardCampaign->mediaAsset);
+                    $result = $gateway->sendImage(
+                        sessionName: $guardAccount->waha_session_name,
+                        chatId: $recipient->target_chat_id_snapshot,
+                        mimeType: $guardCampaign->mediaAsset->mime_type,
+                        base64Data: $base64,
+                        caption: $guardCampaign->body_snapshot,
+                        filename: $guardCampaign->mediaAsset->original_filename,
+                    );
+                } else {
+                    $result = $gateway->sendText(
+                        sessionName: $guardAccount->waha_session_name,
+                        chatId: $recipient->target_chat_id_snapshot,
+                        text: (string) $guardCampaign->body_snapshot,
+                    );
+                }
+            } catch (WahaClientException $e) {
+                $recipient->update([
+                    'status' => CampaignRecipient::STATUS_FAILED,
+                    'skip_or_fail_reason' => 'waha_http_'.$e->statusCode,
+                    'last_error' => mb_substr($e->getMessage(), 0, 500),
+                ]);
+
+                return $this->nextStepOrFinalize(
+                    $guardCampaign,
+                    $lifecycle,
+                    $this->randomPacingDelay($guardAccount->broadcast_delay_min_sec, $guardAccount->broadcast_delay_max_sec),
                 );
-            } else {
-                $result = $gateway->sendText(
-                    sessionName: $guardAccount->waha_session_name,
-                    chatId: $recipient->target_chat_id_snapshot,
-                    text: (string) $guardCampaign->body_snapshot,
+            } catch (WahaAmbiguousTimeoutException $e) {
+                // R-02: Ambiguous timeout -> needs_review, NEVER auto-retry!
+                $recipient->update([
+                    'status' => CampaignRecipient::STATUS_NEEDS_REVIEW,
+                    'skip_or_fail_reason' => 'ambiguous_timeout',
+                    'last_error' => mb_substr($e->getMessage(), 0, 500),
+                ]);
+
+                return $this->nextStepOrFinalize(
+                    $guardCampaign,
+                    $lifecycle,
+                    $this->randomPacingDelay($guardAccount->broadcast_delay_min_sec, $guardAccount->broadcast_delay_max_sec),
                 );
             }
-        } catch (WahaClientException $e) {
-            $recipient->update([
-                'status' => CampaignRecipient::STATUS_FAILED,
-                'skip_or_fail_reason' => 'waha_http_'.$e->statusCode,
-                'last_error' => mb_substr($e->getMessage(), 0, 500),
-            ]);
 
-            return [true, $this->randomPacingDelay($guardAccount->broadcast_delay_min_sec, $guardAccount->broadcast_delay_max_sec)];
-        } catch (WahaAmbiguousTimeoutException $e) {
-            // R-02: Ambiguous timeout -> needs_review, NEVER auto-retry!
-            $recipient->update([
-                'status' => CampaignRecipient::STATUS_NEEDS_REVIEW,
-                'skip_or_fail_reason' => 'ambiguous_timeout',
-                'last_error' => mb_substr($e->getMessage(), 0, 500),
-            ]);
+            // Persist submitted recipient + campaign message inside conversation lock (R-11 safe, WITHOUT bumping inbox!)
+            Cache::lock("lock:conv:{$guardAccount->id}:{$recipient->contact_id}", 30)->block(10, function () use ($guardCampaign, $guardAccount, $recipient, $result): void {
+                DB::transaction(function () use ($guardCampaign, $guardAccount, $recipient, $result): void {
+                    $now = now('UTC');
 
-            return [true, $this->randomPacingDelay($guardAccount->broadcast_delay_min_sec, $guardAccount->broadcast_delay_max_sec)];
-        }
+                    $conversation = Conversation::firstOrCreate(
+                        [
+                            'whatsapp_account_id' => $guardAccount->id,
+                            'contact_id' => $recipient->contact_id,
+                        ],
+                        [
+                            'mode' => Conversation::MODE_BOT,
+                            'mode_version' => 1,
+                            'unread_count' => 0,
+                        ],
+                    );
 
-        // Persist submitted recipient + campaign message inside conversation lock (R-11 safe, WITHOUT bumping inbox!)
-        Cache::lock("lock:conv:{$guardAccount->id}:{$recipient->contact_id}", 30)->block(10, function () use ($guardCampaign, $guardAccount, $recipient, $result): void {
-            DB::transaction(function () use ($guardCampaign, $guardAccount, $recipient, $result): void {
-                $now = now('UTC');
+                    $earlyEcho = Message::query()
+                        ->where('whatsapp_account_id', $guardAccount->id)
+                        ->where('provider_message_id', $result->providerMessageId)
+                        ->lockForUpdate()
+                        ->first();
 
-                $conversation = Conversation::firstOrCreate(
-                    [
-                        'whatsapp_account_id' => $guardAccount->id,
-                        'contact_id' => $recipient->contact_id,
-                    ],
-                    [
-                        'mode' => Conversation::MODE_BOT,
-                        'mode_version' => 1,
-                        'unread_count' => 0,
-                    ],
-                );
+                    $recipientStatus = CampaignRecipient::STATUS_SUBMITTED;
+                    $ackLevel = null;
+                    $confirmedAt = null;
+                    $failReason = null;
+                    $lastError = null;
 
-                $earlyEcho = Message::query()
-                    ->where('whatsapp_account_id', $guardAccount->id)
-                    ->where('provider_message_id', $result->providerMessageId)
-                    ->lockForUpdate()
-                    ->first();
+                    if ($earlyEcho !== null) {
+                        $wasSystemExternal = $earlyEcho->sender_type === Message::SENDER_SYSTEM_EXTERNAL;
+                        $earlyEcho->update([
+                            'sender_type' => Message::SENDER_CAMPAIGN,
+                            'campaign_recipient_id' => $recipient->id,
+                            'body' => $guardCampaign->body_snapshot ?? $earlyEcho->body,
+                            'media_asset_id' => $guardCampaign->media_asset_id ?? $earlyEcho->media_asset_id,
+                            'media_placeholder' => null,
+                        ]);
 
-                $recipientStatus = CampaignRecipient::STATUS_SUBMITTED;
-                $ackLevel = null;
-                $confirmedAt = null;
-
-                if ($earlyEcho !== null) {
-                    $wasSystemExternal = $earlyEcho->sender_type === Message::SENDER_SYSTEM_EXTERNAL;
-                    $earlyEcho->update([
-                        'sender_type' => Message::SENDER_CAMPAIGN,
-                        'campaign_recipient_id' => $recipient->id,
-                        'body' => $guardCampaign->body_snapshot ?? $earlyEcho->body,
-                        'media_asset_id' => $guardCampaign->media_asset_id ?? $earlyEcho->media_asset_id,
-                        'media_placeholder' => null,
-                    ]);
-
-                    if ($earlyEcho->ack_level !== null && $earlyEcho->ack_level >= 2) {
-                        $recipientStatus = CampaignRecipient::STATUS_CONFIRMED;
-                        $ackLevel = $earlyEcho->ack_level;
-                        $confirmedAt = $now;
-                    } elseif (in_array($earlyEcho->delivery_status, [Message::STATUS_DELIVERED, Message::STATUS_READ], true)) {
-                        $recipientStatus = CampaignRecipient::STATUS_CONFIRMED;
-                        $ackLevel = $earlyEcho->ack_level ?? 2;
-                        $confirmedAt = $now;
-                    }
-
-                    // Undo any Inbox bump caused when early fromMe webhook arrived before WAHA HTTP 200
-                    $echoBumpedInbox = $conversation->last_message_at !== null
-                        && $earlyEcho->provider_timestamp !== null
-                        && $conversation->last_message_at->equalTo($earlyEcho->provider_timestamp);
-
-                    if ($wasSystemExternal && $echoBumpedInbox) {
-                        $latestVisible = Message::query()
-                            ->where('conversation_id', $conversation->id)
-                            ->where('delivery_status', '!=', Message::STATUS_CANCELLED)
-                            ->where('sender_type', '!=', Message::SENDER_CAMPAIGN)
-                            ->orderByDesc('provider_timestamp')
-                            ->orderByDesc('id')
-                            ->first();
-
-                        $preview = null;
-                        if ($latestVisible !== null) {
-                            $previewSource = $latestVisible->body
-                                ?: ($latestVisible->media_asset_id !== null ? '[Gambar/Lampiran]' : ($latestVisible->media_placeholder ?? '[Pesan]'));
-                            $preview = Str::limit(trim($previewSource), 240);
+                        if ($earlyEcho->delivery_status === Message::STATUS_FAILED || ($earlyEcho->ack_level !== null && $earlyEcho->ack_level < 0)) {
+                            $recipientStatus = CampaignRecipient::STATUS_FAILED;
+                            $ackLevel = $earlyEcho->ack_level ?? -1;
+                            $failReason = 'ack_error';
+                            $lastError = "WAHA ACK error ({$ackLevel})";
+                        } elseif ($earlyEcho->ack_level !== null && $earlyEcho->ack_level >= 2) {
+                            $recipientStatus = CampaignRecipient::STATUS_CONFIRMED;
+                            $ackLevel = $earlyEcho->ack_level;
+                            $confirmedAt = $now;
+                        } elseif (in_array($earlyEcho->delivery_status, [Message::STATUS_DELIVERED, Message::STATUS_READ], true)) {
+                            $recipientStatus = CampaignRecipient::STATUS_CONFIRMED;
+                            $ackLevel = $earlyEcho->ack_level ?? 2;
+                            $confirmedAt = $now;
                         }
 
-                        $conversation->update([
-                            'last_message_at' => $latestVisible?->provider_timestamp,
-                            'last_message_preview' => $preview,
+                        // Undo any Inbox bump caused when early fromMe webhook arrived before WAHA HTTP 200
+                        $echoBumpedInbox = $conversation->last_message_at !== null
+                            && $earlyEcho->provider_timestamp !== null
+                            && $conversation->last_message_at->equalTo($earlyEcho->provider_timestamp);
+
+                        if ($wasSystemExternal && $echoBumpedInbox) {
+                            $latestVisible = Message::query()
+                                ->where('conversation_id', $conversation->id)
+                                ->where('delivery_status', '!=', Message::STATUS_CANCELLED)
+                                ->where('sender_type', '!=', Message::SENDER_CAMPAIGN)
+                                ->orderByDesc('provider_timestamp')
+                                ->orderByDesc('id')
+                                ->first();
+
+                            $preview = null;
+                            if ($latestVisible !== null) {
+                                $previewSource = $latestVisible->body
+                                    ?: ($latestVisible->media_asset_id !== null ? '[Gambar/Lampiran]' : ($latestVisible->media_placeholder ?? '[Pesan]'));
+                                $preview = Str::limit(trim($previewSource), 240);
+                            }
+
+                            $conversation->update([
+                                'last_message_at' => $latestVisible?->provider_timestamp,
+                                'last_message_preview' => $preview,
+                            ]);
+                        }
+                    } else {
+                        Message::create([
+                            'conversation_id' => $conversation->id,
+                            'whatsapp_account_id' => $guardAccount->id,
+                            'direction' => Message::DIRECTION_OUTBOUND,
+                            'sender_type' => Message::SENDER_CAMPAIGN,
+                            'campaign_recipient_id' => $recipient->id,
+                            'body' => $guardCampaign->body_snapshot,
+                            'media_asset_id' => $guardCampaign->media_asset_id,
+                            'provider_message_id' => $result->providerMessageId,
+                            'delivery_status' => Message::STATUS_SUBMITTED,
+                            'provider_timestamp' => $now,
+                            'created_at' => $now,
                         ]);
                     }
-                } else {
-                    Message::create([
-                        'conversation_id' => $conversation->id,
-                        'whatsapp_account_id' => $guardAccount->id,
-                        'direction' => Message::DIRECTION_OUTBOUND,
-                        'sender_type' => Message::SENDER_CAMPAIGN,
-                        'campaign_recipient_id' => $recipient->id,
-                        'body' => $guardCampaign->body_snapshot,
-                        'media_asset_id' => $guardCampaign->media_asset_id,
+
+                    $recipient->update([
+                        'status' => $recipientStatus,
                         'provider_message_id' => $result->providerMessageId,
-                        'delivery_status' => Message::STATUS_SUBMITTED,
-                        'provider_timestamp' => $now,
-                        'created_at' => $now,
+                        'ack_level' => $ackLevel,
+                        'submitted_at' => $now,
+                        'confirmed_at' => $confirmedAt,
+                        'last_error' => $lastError,
+                        'skip_or_fail_reason' => $failReason,
                     ]);
-                }
-
-                $recipient->update([
-                    'status' => $recipientStatus,
-                    'provider_message_id' => $result->providerMessageId,
-                    'ack_level' => $ackLevel,
-                    'submitted_at' => $now,
-                    'confirmed_at' => $confirmedAt,
-                    'last_error' => null,
-                    'skip_or_fail_reason' => null,
-                ]);
+                });
             });
-        });
 
-        $stillRunning = ($guardCampaign->fresh()?->status === Campaign::STATUS_RUNNING);
+            return $this->nextStepOrFinalize(
+                $guardCampaign,
+                $lifecycle,
+                $this->randomPacingDelay($guardAccount->broadcast_delay_min_sec, $guardAccount->broadcast_delay_max_sec),
+            );
+    }
 
-        return [
-            $stillRunning,
-            $stillRunning ? $this->randomPacingDelay($guardAccount->broadcast_delay_min_sec, $guardAccount->broadcast_delay_max_sec) : 0,
-        ];
+    /**
+     * @return array{0: bool, 1: int}
+     */
+    private function nextStepOrFinalize(Campaign $campaign, CampaignLifecycleService $lifecycle, int $delaySec): array
+    {
+        $fresh = $campaign->fresh();
+        if ($fresh === null || $fresh->status !== Campaign::STATUS_RUNNING) {
+            return [false, 0];
+        }
+
+        $hasMorePending = $fresh->recipients()
+            ->where('status', CampaignRecipient::STATUS_PENDING)
+            ->exists();
+
+        if (! $hasMorePending) {
+            $lifecycle->recalculateStatus($fresh);
+
+            return [false, 0];
+        }
+
+        return [true, $delaySec];
     }
 
     public function failed(Throwable $exception): void

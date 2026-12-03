@@ -46,10 +46,13 @@ class CampaignOrchestratorService
         }
 
         $promoted = DB::transaction(function () use ($account, $now): ?Campaign {
-            WhatsappAccount::query()->whereKey($account->id)->lockForUpdate()->first();
+            $lockedAccount = WhatsappAccount::query()->whereKey($account->id)->lockForUpdate()->first();
+            if ($lockedAccount === null || ! $lockedAccount->canSendOutbound()) {
+                return null;
+            }
 
             $hasRunning = Campaign::query()
-                ->where('whatsapp_account_id', $account->id)
+                ->where('whatsapp_account_id', $lockedAccount->id)
                 ->where('status', Campaign::STATUS_RUNNING)
                 ->exists();
 
@@ -58,7 +61,7 @@ class CampaignOrchestratorService
             }
 
             $next = Campaign::query()
-                ->where('whatsapp_account_id', $account->id)
+                ->where('whatsapp_account_id', $lockedAccount->id)
                 ->where('status', Campaign::STATUS_QUEUED)
                 ->where(function ($q) use ($now): void {
                     $q->whereNull('expires_at')->orWhere('expires_at', '>', $now);

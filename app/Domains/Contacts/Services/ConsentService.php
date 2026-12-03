@@ -250,12 +250,24 @@ class ConsentService
                             'note' => "Penggabungan kontak @lid (#{$lid->id}) mempertahankan status Opt-Out.",
                             'created_at' => now('UTC'),
                         ]);
+                    } elseif ($lidConsent->status === ContactConsent::STATUS_OPTED_IN && $targetConsent->status === ContactConsent::STATUS_UNKNOWN) {
+                        $targetConsent->update([
+                            'status' => ContactConsent::STATUS_OPTED_IN,
+                            'source' => $lidConsent->source,
+                            'consented_at' => $lidConsent->consented_at ?? now('UTC'),
+                            'updated_by_user_id' => $actor->id,
+                        ]);
+                        ConsentHistory::create([
+                            'contact_consent_id' => $targetConsent->id,
+                            'previous_status' => ContactConsent::STATUS_UNKNOWN,
+                            'new_status' => ContactConsent::STATUS_OPTED_IN,
+                            'source' => ContactConsent::SOURCE_MANUAL_DASHBOARD,
+                            'actor_user_id' => $actor->id,
+                            'note' => "Penggabungan kontak @lid (#{$lid->id}) membawa status Opt-In.",
+                            'created_at' => now('UTC'),
+                        ]);
                     }
                     $lidConsent->delete();
-                }
-
-                if ($targetConsent->status === ContactConsent::STATUS_OPTED_OUT) {
-                    $this->cancelActiveCampaignRecipients($account->id, $target->id);
                 }
             }
 
@@ -290,7 +302,7 @@ class ConsentService
                 }
             }
 
-            // Reassign non-duplicate campaign recipients
+            // Reassign non-duplicate campaign recipients BEFORE checking opt-out cancellation
             $lidRecipients = CampaignRecipient::query()->where('contact_id', $lid->id)->get();
             foreach ($lidRecipients as $rec) {
                 $exists = CampaignRecipient::query()
@@ -302,6 +314,15 @@ class ConsentService
                 } else {
                     $rec->delete();
                 }
+            }
+
+            // Ensure any pending/paused recipients (including newly reassigned @lid ones) are cancelled if merged contact is opted_out
+            $finalConsentStatus = ContactConsent::query()
+                ->where('whatsapp_account_id', $account->id)
+                ->where('contact_id', $target->id)
+                ->value('status');
+            if ($finalConsentStatus === ContactConsent::STATUS_OPTED_OUT) {
+                $this->cancelActiveCampaignRecipients($account->id, $target->id);
             }
 
             $mergedLidId = $lid->id;

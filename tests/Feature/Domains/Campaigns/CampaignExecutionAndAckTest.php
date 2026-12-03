@@ -274,6 +274,7 @@ class CampaignExecutionAndAckTest extends TestCase
         $rec1 = $camp->recipients()->where('contact_id', $c1->id)->firstOrFail();
         $this->assertSame(CampaignRecipient::STATUS_SKIPPED_OR_CANCELLED, $rec1->status);
         $this->assertSame('opted_out_before_send', $rec1->skip_or_fail_reason);
+        $this->assertSame(0, $rec1->attempt_count);
         Queue::assertPushedOn('broadcast', ProcessCampaignNextRecipientJob::class);
     }
 
@@ -435,5 +436,44 @@ class CampaignExecutionAndAckTest extends TestCase
 
         $this->assertSame(CampaignRecipient::STATUS_FAILED, $rec2->fresh()->status);
         $this->assertSame(Campaign::STATUS_COMPLETED_WITH_ERRORS, $camp->fresh()->status);
+    }
+
+    public function test_early_failed_ack_echo_marks_recipient_failed_and_final_recipient_immediately_finalizes_campaign(): void
+    {
+        Queue::fake();
+        [, $account, $camp, $c1, $c2] = $this->createRunningCampaign();
+        // Keep only c1 pending so c1 is the final recipient
+        $camp->recipients()->where('contact_id', $c2->id)->delete();
+
+        $conv = Conversation::create([
+            'whatsapp_account_id' => $account->id,
+            'contact_id' => $c1->id,
+            'mode' => Conversation::MODE_BOT,
+            'mode_version' => 1,
+        ]);
+
+        // Early fromMe echo already marked FAILED (ack_level = -1) before WAHA HTTP 200 returned
+        Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_OUTBOUND,
+            'sender_type' => Message::SENDER_SYSTEM_EXTERNAL,
+            'body' => 'Promo spesial hari ini!',
+            'provider_message_id' => 'early_fail_ack_1',
+            'delivery_status' => Message::STATUS_FAILED,
+            'ack_level' => -1,
+            'provider_timestamp' => now('UTC'),
+        ]);
+
+        $gateway = $this->fakeGateway(fn (): WahaSendResult => new WahaSendResult('early_fail_ack_1'));
+        (new ProcessCampaignNextRecipientJob($camp->id))
+            ->handle($gateway, app(PrivateMediaService::class), app(CampaignLifecycleService::class));
+
+        $rec1 = $camp->recipients()->where('contact_id', $c1->id)->firstOrFail();
+        $this->assertSame(CampaignRecipient::STATUS_FAILED, $rec1->status);
+        $this->assertSame(-1, $rec1->ack_level);
+        // Final recipient immediately finalizes campaign without scheduling a trailing empty job!
+        $this->assertSame(Campaign::STATUS_COMPLETED_WITH_ERRORS, $camp->fresh()->status);
+        Queue::assertNothingPushed();
     }
 }
