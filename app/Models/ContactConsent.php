@@ -20,6 +20,7 @@ class ContactConsent extends Model
 
     public const SOURCE_MANUAL_DASHBOARD = 'manual_dashboard';
     public const SOURCE_CSV_IMPORT = 'csv_import';
+    public const SOURCE_WAHA_SYNC = 'waha_sync';
     public const SOURCE_INBOUND_OPT_OUT = 'inbound_opt_out';
     public const SOURCE_CUSTOMER_REQUEST = 'customer_request';
 
