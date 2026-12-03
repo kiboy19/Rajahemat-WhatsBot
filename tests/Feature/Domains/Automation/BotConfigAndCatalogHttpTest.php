@@ -173,4 +173,101 @@ class BotConfigAndCatalogHttpTest extends TestCase
             ->assertStatus(404);
         $this->assertDatabaseHas('catalog_items', ['id' => $itemB->id]);
     }
+
+    public function test_invalid_publish_invalid_schedule_time_clearable_templates_and_trimmed_updates(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create([
+            'label' => 'CS 1',
+            'waha_session_name' => 'cs_1',
+            'closed_message_template' => 'Template Lama',
+            'fallback_message_template' => 'Fallback Lama',
+            'admin_handoff_message' => 'Handoff Lama',
+        ]);
+
+        // Publishing invalid draft (0 shifts, 0 root menu) returns validation error and creates no snapshot
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/bot-config/publish")
+            ->assertSessionHasErrors('publish');
+        $this->assertNull($account->fresh()->active_config_snapshot_id);
+
+        // Invalid times rejected on schedule save (25:00, 24:30, or start_time = 24:00)
+        $this->actingAs($owner)
+            ->put("/accounts/{$account->id}/bot-config/schedule", [
+                'shifts' => [
+                    ['day_of_week' => 1, 'start_time' => '24:00', 'end_time' => '25:00', 'is_active' => true],
+                ],
+            ])
+            ->assertSessionHasErrors(['shifts.0.start_time', 'shifts.0.end_time']);
+
+        // Explicitly clearing templates via empty string / null clears stored column to null
+        $this->actingAs($owner)
+            ->put("/accounts/{$account->id}/bot-config/schedule", [
+                'closed_message_template' => '',
+                'fallback_message_template' => null,
+                'admin_handoff_message' => '',
+                'shifts' => [
+                    ['day_of_week' => 1, 'start_time' => '09:00', 'end_time' => '24:00', 'is_active' => true],
+                ],
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $account->refresh();
+        $this->assertNull($account->closed_message_template);
+        $this->assertNull($account->fallback_message_template);
+        $this->assertNull($account->admin_handoff_message);
+
+        // Update menu trims option_key and target_category
+        $root = MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'title' => 'Root',
+            'action_type' => MenuNode::ACTION_SUBMENU,
+            'is_root' => true,
+            'is_active' => true,
+        ]);
+        $child = MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'parent_id' => $root->id,
+            'option_key' => '1',
+            'title' => 'Kategori',
+            'action_type' => MenuNode::ACTION_SHOW_CATALOG_CATEGORY,
+            'target_category' => 'Lama',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($owner)
+            ->patch("/accounts/{$account->id}/bot-config/menus/{$child->id}", [
+                'option_key' => '  2  ',
+                'target_category' => '  Paket Hemat  ',
+                'title' => '  Promo Baru  ',
+            ])
+            ->assertRedirect();
+
+        $child->refresh();
+        $this->assertSame('2', $child->option_key);
+        $this->assertSame('Paket Hemat', $child->target_category);
+        $this->assertSame('Promo Baru', $child->title);
+
+        // Update catalog item trims category, name, short_description
+        $item = CatalogItem::create([
+            'whatsapp_account_id' => $account->id,
+            'category' => 'Awal',
+            'name' => 'Produk',
+            'short_description' => 'Desc',
+        ]);
+
+        $this->actingAs($owner)
+            ->patch("/accounts/{$account->id}/catalog/{$item->id}", [
+                'category' => '  Paket Hemat  ',
+                'name' => '  Paket A  ',
+                'short_description' => '  Deskripsi rapi  ',
+            ])
+            ->assertRedirect();
+
+        $item->refresh();
+        $this->assertSame('Paket Hemat', $item->category);
+        $this->assertSame('Paket A', $item->name);
+        $this->assertSame('Deskripsi rapi', $item->short_description);
+    }
 }

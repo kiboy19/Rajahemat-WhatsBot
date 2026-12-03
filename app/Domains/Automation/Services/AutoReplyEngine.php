@@ -32,6 +32,7 @@ class AutoReplyEngine
         Contact $contact,
         Conversation $conversation,
         Message $inboundMessage,
+        bool $deferDispatch = false,
     ): AutoReplyDecision {
         // Stage 1: Eligibility & normalization
         if ($inboundMessage->direction !== Message::DIRECTION_INBOUND || $inboundMessage->sender_type !== Message::SENDER_CUSTOMER) {
@@ -45,9 +46,7 @@ class AutoReplyEngine
         if ($stopToken !== '' && in_array($stopToken, self::STOP_COMMANDS, true)) {
             $confirmation = $this->optOutHandler->handleOptOut($account, $contact, $inboundMessage);
             if ($confirmation !== null && $account->canSendOutbound()) {
-                $msg = $this->queueBotMessage($account, $conversation, $confirmation, allowInAdminMode: true);
-
-                return new AutoReplyDecision('opt_out', $msg->id);
+                return $this->queueBotDecision('opt_out', $account, $conversation, $confirmation, allowInAdminMode: true, deferDispatch: $deferDispatch);
             }
 
             return new AutoReplyDecision('opt_out');
@@ -83,9 +82,8 @@ class AutoReplyEngine
             }
 
             $conversation->update(['last_closed_notice_key' => $schedule->windowKey]);
-            $msg = $this->queueBotMessage($account, $conversation, (string) $schedule->replyText);
 
-            return new AutoReplyDecision($schedule->reason, $msg->id);
+            return $this->queueBotDecision($schedule->reason, $account, $conversation, (string) $schedule->replyText, deferDispatch: $deferDispatch);
         }
 
         // Entering open hours clears previous closed-window dedup key
@@ -105,6 +103,7 @@ class AutoReplyEngine
                     replyText: (string) $menuResult['reply_text'],
                     nextMenuNodeId: $menuResult['next_menu_node_id'],
                     handoffAdmin: $menuResult['handoff_admin'],
+                    deferDispatch: $deferDispatch,
                 );
             }
 
@@ -118,12 +117,13 @@ class AutoReplyEngine
                     replyText: $keywordResult['reply_text'],
                     nextMenuNodeId: $keywordResult['next_menu_node_id'] ?? $conversation->current_menu_node_id,
                     handoffAdmin: $keywordResult['handoff_admin'],
+                    deferDispatch: $deferDispatch,
                 );
             }
 
             // Wrong numeric choice inside an active menu -> show active menu options (counted toward fallback cap)
             if ($menuResult['invalid_numeric_option'] && $menuResult['reply_text'] !== null) {
-                return $this->handleFallback($account, $conversation, $nowUtc, $menuResult['reply_text']);
+                return $this->handleFallback($account, $conversation, $nowUtc, $menuResult['reply_text'], $deferDispatch);
             }
         }
 
@@ -131,7 +131,7 @@ class AutoReplyEngine
         $fallbackText = (string) ($snapshot['templates']['fallback_message']
             ?? 'Maaf, pesan Anda belum kami kenali. Ketik MENU untuk melihat pilihan atau ADMIN untuk bantuan.');
 
-        return $this->handleFallback($account, $conversation, $nowUtc, $fallbackText);
+        return $this->handleFallback($account, $conversation, $nowUtc, $fallbackText, $deferDispatch);
     }
 
     private function applyActionOutcome(
@@ -141,6 +141,7 @@ class AutoReplyEngine
         string $replyText,
         ?int $nextMenuNodeId,
         bool $handoffAdmin,
+        bool $deferDispatch = false,
     ): AutoReplyDecision {
         if ($handoffAdmin) {
             $conversation->update([
@@ -159,9 +160,7 @@ class AutoReplyEngine
                 'created_at' => now('UTC'),
             ]);
 
-            $msg = $this->queueBotMessage($account, $conversation->fresh(), $replyText, allowInAdminMode: true);
-
-            return new AutoReplyDecision('handoff_admin', $msg->id);
+            return $this->queueBotDecision('handoff_admin', $account, $conversation->fresh(), $replyText, allowInAdminMode: true, deferDispatch: $deferDispatch);
         }
 
         $conversation->update([
@@ -169,9 +168,7 @@ class AutoReplyEngine
             'consecutive_fallback_count' => 0,
         ]);
 
-        $msg = $this->queueBotMessage($account, $conversation->fresh(), $replyText);
-
-        return new AutoReplyDecision($stage, $msg->id);
+        return $this->queueBotDecision($stage, $account, $conversation->fresh(), $replyText, deferDispatch: $deferDispatch);
     }
 
     private function handleFallback(
@@ -179,6 +176,7 @@ class AutoReplyEngine
         Conversation $conversation,
         CarbonImmutable $nowUtc,
         string $replyText,
+        bool $deferDispatch = false,
     ): AutoReplyDecision {
         $limit = max(1, (int) $account->fallback_repeat_limit);
         $withinWindow = $conversation->last_fallback_at !== null
@@ -200,18 +198,18 @@ class AutoReplyEngine
             'last_fallback_at' => $nowUtc,
         ]);
 
-        $msg = $this->queueBotMessage($account, $conversation->fresh(), $replyText);
-
-        return new AutoReplyDecision('fallback', $msg->id);
+        return $this->queueBotDecision('fallback', $account, $conversation->fresh(), $replyText, deferDispatch: $deferDispatch);
     }
 
-    private function queueBotMessage(
+    private function queueBotDecision(
+        string $stage,
         WhatsappAccount $account,
         Conversation $conversation,
         string $replyText,
         bool $allowInAdminMode = false,
-    ): Message {
-        return DB::transaction(function () use ($account, $conversation, $replyText, $allowInAdminMode): Message {
+        bool $deferDispatch = false,
+    ): AutoReplyDecision {
+        $msg = DB::transaction(function () use ($account, $conversation, $replyText, $allowInAdminMode, $deferDispatch): Message {
             $now = now('UTC');
             $msg = Message::create([
                 'conversation_id' => $conversation->id,
@@ -229,11 +227,20 @@ class AutoReplyEngine
                 'last_message_preview' => Str::limit(trim($replyText), 240),
             ]);
 
-            SendBotReplyJob::dispatch($msg->id, $conversation->mode_version, $allowInAdminMode)
-                ->onQueue('inbound')
-                ->afterCommit();
+            if (! $deferDispatch) {
+                SendBotReplyJob::dispatch($msg->id, $conversation->mode_version, $allowInAdminMode)
+                    ->onQueue('inbound')
+                    ->afterCommit();
+            }
 
             return $msg;
         });
+
+        return new AutoReplyDecision(
+            stage: $stage,
+            outboundMessageId: $msg->id,
+            dispatchModeVersion: $deferDispatch ? $conversation->mode_version : null,
+            dispatchAllowInAdminMode: $allowInAdminMode,
+        );
     }
 }

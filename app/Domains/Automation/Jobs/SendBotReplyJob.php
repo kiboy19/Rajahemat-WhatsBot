@@ -58,18 +58,23 @@ class SendBotReplyJob implements ShouldQueue
         }
 
         Cache::lock("lock:conv:{$account->id}:{$contact->id}", 30)->block(10, function () use ($gateway, $message, $account, $conversation, $contact): void {
+            $freshMessage = $message->fresh();
+            if ($freshMessage === null || $freshMessage->delivery_status !== Message::STATUS_PENDING) {
+                return;
+            }
+
             $freshAccount = $account->fresh();
             $freshConv = $conversation->fresh();
 
             if ($freshAccount === null || ! $freshAccount->canSendOutbound()) {
-                $this->cancelAndRefreshPreview($message, $freshConv, 'SESSION_NOT_READY');
+                $this->cancelAndRefreshPreview($freshMessage, $freshConv, 'SESSION_NOT_READY');
 
                 return;
             }
 
             // R-06: Re-check conversation mode right before calling WAHA
             if (! $this->allowInAdminMode && ($freshConv === null || $freshConv->mode !== Conversation::MODE_BOT || $freshConv->mode_version !== $this->expectedModeVersion)) {
-                $this->cancelAndRefreshPreview($message, $freshConv, 'CANCELLED_BY_TAKEOVER');
+                $this->cancelAndRefreshPreview($freshMessage, $freshConv, 'CANCELLED_BY_TAKEOVER');
 
                 return;
             }
@@ -78,10 +83,10 @@ class SendBotReplyJob implements ShouldQueue
                 $result = $gateway->sendText(
                     sessionName: $freshAccount->waha_session_name,
                     chatId: $contact->external_chat_id,
-                    text: (string) $message->body,
+                    text: (string) $freshMessage->body,
                 );
             } catch (WahaClientException $e) {
-                $message->update([
+                $freshMessage->update([
                     'delivery_status' => Message::STATUS_FAILED,
                     'error_code' => 'WAHA_HTTP_'.$e->statusCode,
                     'error_message' => $e->getMessage(),
@@ -89,7 +94,7 @@ class SendBotReplyJob implements ShouldQueue
 
                 return;
             } catch (WahaAmbiguousTimeoutException $e) {
-                $message->update([
+                $freshMessage->update([
                     'delivery_status' => Message::STATUS_NEEDS_REVIEW,
                     'error_code' => 'AMBIGUOUS_TIMEOUT',
                     'error_message' => $e->getMessage(),
@@ -99,16 +104,16 @@ class SendBotReplyJob implements ShouldQueue
             }
 
             // R-11: Merge early-arriving fromMe webhook echo inside transaction
-            DB::transaction(function () use ($message, $freshAccount, $result): void {
+            DB::transaction(function () use ($freshMessage, $freshAccount, $result): void {
                 $earlyEcho = Message::query()
                     ->where('whatsapp_account_id', $freshAccount->id)
                     ->where('provider_message_id', $result->providerMessageId)
-                    ->where('id', '!=', $message->id)
+                    ->where('id', '!=', $freshMessage->id)
                     ->lockForUpdate()
                     ->first();
 
                 $deliveryStatus = Message::STATUS_SUBMITTED;
-                $ackLevel = $message->ack_level;
+                $ackLevel = $freshMessage->ack_level;
 
                 if ($earlyEcho !== null && $earlyEcho->sender_type === Message::SENDER_SYSTEM_EXTERNAL) {
                     $echoRank = self::ACK_RANK[$earlyEcho->delivery_status] ?? 0;
@@ -121,7 +126,7 @@ class SendBotReplyJob implements ShouldQueue
                     $earlyEcho->delete();
                 }
 
-                $message->update([
+                $freshMessage->update([
                     'provider_message_id' => $result->providerMessageId,
                     'delivery_status' => $deliveryStatus,
                     'ack_level' => $ackLevel,

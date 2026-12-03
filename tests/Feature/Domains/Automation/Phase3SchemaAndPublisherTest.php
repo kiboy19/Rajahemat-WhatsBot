@@ -232,4 +232,84 @@ class Phase3SchemaAndPublisherTest extends TestCase
         $errors = implode("\n", app(AccountConfigValidator::class)->validate($account));
         $this->assertStringContainsString('teks balasan', mb_strtolower($errors));
     }
+
+    public function test_holiday_unique_constraint_rejects_duplicate_date_per_account(): void
+    {
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+
+        Holiday::create([
+            'whatsapp_account_id' => $account->id,
+            'holiday_date' => '2026-12-31',
+            'name' => 'Libur Akhir Tahun',
+            'custom_message' => 'Tutup.',
+            'is_active' => true,
+        ]);
+
+        $this->expectException(QueryException::class);
+        Holiday::create([
+            'whatsapp_account_id' => $account->id,
+            'holiday_date' => '2026-12-31',
+            'name' => 'Duplikat',
+            'custom_message' => 'Tutup lagi.',
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_validator_rejects_non_adjacent_shift_overlap_reserved_option_key_and_non_submenu_parent(): void
+    {
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+
+        // 08:00-18:00 encloses 09:00-10:00 AND 11:00-12:00 (must report BOTH overlaps via $maxEnd)
+        BusinessHour::create(['whatsapp_account_id' => $account->id, 'day_of_week' => 2, 'start_time' => '08:00:00', 'end_time' => '18:00:00', 'is_active' => true]);
+        BusinessHour::create(['whatsapp_account_id' => $account->id, 'day_of_week' => 2, 'start_time' => '09:00:00', 'end_time' => '10:00:00', 'is_active' => true]);
+        BusinessHour::create(['whatsapp_account_id' => $account->id, 'day_of_week' => 2, 'start_time' => '11:00:00', 'end_time' => '12:00:00', 'is_active' => true]);
+
+        $root = MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'title' => 'Root',
+            'action_type' => MenuNode::ACTION_SUBMENU,
+            'is_root' => true,
+            'is_active' => true,
+        ]);
+
+        // Leaf node (static_reply) wrongly used as parent of another child
+        $leaf = MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'parent_id' => $root->id,
+            'option_key' => '1',
+            'title' => 'Info Statis',
+            'body_template' => 'Halo',
+            'action_type' => MenuNode::ACTION_STATIC_REPLY,
+            'is_active' => true,
+        ]);
+
+        MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'parent_id' => $leaf->id,
+            'option_key' => '2',
+            'title' => 'Anak Terjebak',
+            'body_template' => 'Tidak terjangkau',
+            'action_type' => MenuNode::ACTION_STATIC_REPLY,
+            'is_active' => true,
+        ]);
+
+        // Reserved command other than '0' used as option_key
+        MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'parent_id' => $root->id,
+            'option_key' => 'ADMIN',
+            'title' => 'Menu Tabrak Admin',
+            'body_template' => 'Halo',
+            'action_type' => MenuNode::ACTION_STATIC_REPLY,
+            'is_active' => true,
+        ]);
+
+        $errors = app(AccountConfigValidator::class)->validate($account);
+        $joined = implode("\n", $errors);
+
+        $overlapErrors = array_values(array_filter($errors, static fn (string $e): bool => str_contains($e, 'tumpang tindih')));
+        $this->assertCount(2, $overlapErrors, "Expected 2 overlap errors via maxEnd tracking, got:\n{$joined}");
+        $this->assertStringContainsString('dicadangkan', mb_strtolower($joined));
+        $this->assertStringContainsString('submenu', mb_strtolower($joined));
+    }
 }

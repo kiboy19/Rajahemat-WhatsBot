@@ -27,26 +27,31 @@ class AccountConfigPublisher
         $payload = $this->buildDraftPayload($account);
 
         $snapshot = DB::transaction(function () use ($actor, $account, $payload, $ipAddress): AccountConfigSnapshot {
+            $lockedAccount = WhatsappAccount::query()
+                ->whereKey($account->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $nextVersion = ((int) AccountConfigSnapshot::query()
-                ->where('whatsapp_account_id', $account->id)
+                ->where('whatsapp_account_id', $lockedAccount->id)
                 ->lockForUpdate()
                 ->max('version')) + 1;
 
             $created = AccountConfigSnapshot::create([
-                'whatsapp_account_id' => $account->id,
+                'whatsapp_account_id' => $lockedAccount->id,
                 'version' => $nextVersion,
                 'payload_json' => $payload,
                 'published_by_user_id' => $actor->id,
                 'published_at' => now('UTC'),
             ]);
 
-            $account->update([
+            $lockedAccount->update([
                 'active_config_snapshot_id' => $created->id,
             ]);
 
             AuditLog::create([
                 'actor_user_id' => $actor->id,
-                'whatsapp_account_id' => $account->id,
+                'whatsapp_account_id' => $lockedAccount->id,
                 'action' => 'config.published',
                 'subject_type' => AccountConfigSnapshot::class,
                 'subject_id' => $created->id,

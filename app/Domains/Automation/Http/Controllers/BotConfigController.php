@@ -104,19 +104,25 @@ class BotConfigController extends Controller
             'fallback_repeat_limit' => ['sometimes', 'integer', 'min:1', 'max:10'],
             'shifts' => ['present', 'array'],
             'shifts.*.day_of_week' => ['required', 'integer', 'between:0,6'],
-            'shifts.*.start_time' => ['required', 'string', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
-            'shifts.*.end_time' => ['required', 'string', 'regex:/^\d{2}:\d{2}(:\d{2})?$/'],
+            'shifts.*.start_time' => ['required', 'string', 'regex:/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/'],
+            'shifts.*.end_time' => ['required', 'string', 'regex:/^(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?|24:00(?::00)?)$/'],
             'shifts.*.is_active' => ['sometimes', 'boolean'],
         ]);
 
         DB::transaction(function () use ($account, $data): void {
-            $account->update([
-                'closed_message_template' => $data['closed_message_template'] ?? $account->closed_message_template,
-                'fallback_message_template' => $data['fallback_message_template'] ?? $account->fallback_message_template,
-                'admin_handoff_message' => $data['admin_handoff_message'] ?? $account->admin_handoff_message,
+            $update = [
                 'stale_message_minutes' => $data['stale_message_minutes'] ?? $account->stale_message_minutes,
                 'fallback_repeat_limit' => $data['fallback_repeat_limit'] ?? $account->fallback_repeat_limit,
-            ]);
+            ];
+
+            foreach (['closed_message_template', 'fallback_message_template', 'admin_handoff_message'] as $field) {
+                if (array_key_exists($field, $data)) {
+                    $trimmed = $data[$field] !== null ? trim((string) $data[$field]) : '';
+                    $update[$field] = $trimmed !== '' ? $trimmed : null;
+                }
+            }
+
+            $account->update($update);
 
             $account->businessHours()->delete();
 
@@ -184,14 +190,16 @@ class BotConfigController extends Controller
         ]);
 
         $isRoot = (bool) ($data['is_root'] ?? false);
+        $targetCategory = isset($data['target_category']) ? trim($data['target_category']) : '';
+        $optionKey = isset($data['option_key']) ? trim($data['option_key']) : '';
         $account->menuNodes()->create([
             'parent_id' => $isRoot ? null : ($data['parent_id'] ?? null),
-            'option_key' => $isRoot ? null : (isset($data['option_key']) ? trim($data['option_key']) : null),
-            'title' => $data['title'],
+            'option_key' => $isRoot ? null : ($optionKey !== '' ? $optionKey : null),
+            'title' => trim($data['title']),
             'body_template' => $data['body_template'] ?? null,
             'action_type' => $data['action_type'],
             'target_catalog_item_id' => $data['target_catalog_item_id'] ?? null,
-            'target_category' => $data['target_category'] ?? null,
+            'target_category' => $targetCategory !== '' ? $targetCategory : null,
             'sort_order' => (int) ($data['sort_order'] ?? 0),
             'is_root' => $isRoot,
             'is_active' => true,
@@ -216,6 +224,18 @@ class BotConfigController extends Controller
             'sort_order' => ['sometimes', 'integer', 'min:0'],
             'is_active' => ['sometimes', 'boolean'],
         ]);
+
+        if (array_key_exists('title', $data)) {
+            $data['title'] = trim((string) $data['title']);
+        }
+        if (array_key_exists('option_key', $data)) {
+            $trimmed = $data['option_key'] !== null ? trim((string) $data['option_key']) : '';
+            $data['option_key'] = $menuNode->is_root ? null : ($trimmed !== '' ? $trimmed : null);
+        }
+        if (array_key_exists('target_category', $data)) {
+            $trimmed = $data['target_category'] !== null ? trim((string) $data['target_category']) : '';
+            $data['target_category'] = $trimmed !== '' ? $trimmed : null;
+        }
 
         $menuNode->update($data);
 
@@ -252,6 +272,8 @@ class BotConfigController extends Controller
             'target_category' => ['nullable', 'string', 'max:100'],
         ]);
 
+        $targetCategory = isset($data['target_category']) ? trim($data['target_category']) : '';
+
         $account->keywordRules()->create([
             'normalized_keyword' => KeywordRule::normalize($data['keyword']),
             'match_type' => $data['match_type'],
@@ -260,7 +282,7 @@ class BotConfigController extends Controller
             'response_text' => $data['response_text'] ?? null,
             'target_menu_node_id' => $data['target_menu_node_id'] ?? null,
             'target_catalog_item_id' => $data['target_catalog_item_id'] ?? null,
-            'target_category' => $data['target_category'] ?? null,
+            'target_category' => $targetCategory !== '' ? $targetCategory : null,
             'is_active' => true,
         ]);
 

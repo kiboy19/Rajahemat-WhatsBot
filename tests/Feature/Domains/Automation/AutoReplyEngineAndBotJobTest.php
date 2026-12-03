@@ -13,9 +13,11 @@ use App\Domains\Waha\Data\NormalizedWahaEvent;
 use App\Domains\Waha\Data\WahaQrCode;
 use App\Domains\Waha\Data\WahaSendResult;
 use App\Domains\Waha\Data\WahaSessionInfo;
+use App\Domains\Waha\Exceptions\WahaAmbiguousTimeoutException;
 use App\Models\BusinessHour;
 use App\Models\Contact;
 use App\Models\Conversation;
+use App\Models\KeywordRule;
 use App\Models\MenuNode;
 use App\Models\Message;
 use App\Models\User;
@@ -24,6 +26,7 @@ use App\Models\WhatsappAccount;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use RuntimeException;
 use Tests\TestCase;
 
 class AutoReplyEngineAndBotJobTest extends TestCase
@@ -362,5 +365,294 @@ class AutoReplyEngineAndBotJobTest extends TestCase
 
         CarbonImmutable::setTestNow();
         \Illuminate\Support\Carbon::setTestNow();
+    }
+
+    public function test_engine_handles_invalid_numeric_option_stage6_keyword_and_allow_in_admin_mode(): void
+    {
+        Queue::fake();
+        [$owner, $account, $contact, $conv] = $this->createPublishedAccount();
+        $root = MenuNode::where('whatsapp_account_id', $account->id)->where('is_root', true)->firstOrFail();
+
+        MenuNode::create([
+            'whatsapp_account_id' => $account->id,
+            'parent_id' => $root->id,
+            'option_key' => '1',
+            'title' => 'Info Promo',
+            'body_template' => 'Diskon 50%',
+            'action_type' => MenuNode::ACTION_STATIC_REPLY,
+            'is_active' => true,
+        ]);
+
+        KeywordRule::create([
+            'whatsapp_account_id' => $account->id,
+            'normalized_keyword' => 'ongkir',
+            'match_type' => KeywordRule::MATCH_CONTAINS,
+            'priority' => 10,
+            'action_type' => KeywordRule::ACTION_STATIC_REPLY,
+            'response_text' => 'Gratis ongkir seluruh Jawa.',
+            'is_active' => true,
+        ]);
+
+        app(AccountConfigPublisher::class)->publish($owner, $account);
+        $account->refresh();
+
+        $monUtc = CarbonImmutable::parse('2026-12-07 10:00:00', 'Asia/Jakarta')->utc();
+        CarbonImmutable::setTestNow($monUtc);
+        \Illuminate\Support\Carbon::setTestNow($monUtc);
+
+        $engine = app(AutoReplyEngine::class);
+
+        // Enter root menu first
+        $mMenu = Message::create(['conversation_id' => $conv->id, 'whatsapp_account_id' => $account->id, 'direction' => Message::DIRECTION_INBOUND, 'sender_type' => Message::SENDER_CUSTOMER, 'body' => 'MENU', 'delivery_status' => Message::STATUS_DELIVERED, 'provider_timestamp' => $monUtc]);
+        $this->assertSame('menu', $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $mMenu)->stage);
+        $this->assertSame($root->id, $conv->fresh()->current_menu_node_id);
+
+        // Invalid numeric choice '99' inside active menu -> counts toward fallback & reprints active menu
+        $mBadNum = Message::create(['conversation_id' => $conv->id, 'whatsapp_account_id' => $account->id, 'direction' => Message::DIRECTION_INBOUND, 'sender_type' => Message::SENDER_CUSTOMER, 'body' => '99', 'delivery_status' => Message::STATUS_DELIVERED, 'provider_timestamp' => $monUtc->addSeconds(10)]);
+        $badDecision = $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $mBadNum);
+        $this->assertSame('fallback', $badDecision->stage);
+        $this->assertSame(1, $conv->fresh()->consecutive_fallback_count);
+        $this->assertStringContainsString('1. Info Promo', (string) Message::find($badDecision->outboundMessageId)->body);
+
+        // Stage 6 keyword match resets fallback count and replies with keyword text
+        $mKw = Message::create(['conversation_id' => $conv->id, 'whatsapp_account_id' => $account->id, 'direction' => Message::DIRECTION_INBOUND, 'sender_type' => Message::SENDER_CUSTOMER, 'body' => 'kak berapa ongkir ke bandung?', 'delivery_status' => Message::STATUS_DELIVERED, 'provider_timestamp' => $monUtc->addSeconds(20)]);
+        $kwDecision = $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $mKw);
+        $this->assertSame('keyword', $kwDecision->stage);
+        $this->assertSame(0, $conv->fresh()->consecutive_fallback_count);
+        $this->assertSame('Gratis ongkir seluruh Jawa.', Message::find($kwDecision->outboundMessageId)->body);
+
+        // ADMIN command hands off to admin mode and queues job with allowInAdminMode = true
+        $mAdmin = Message::create(['conversation_id' => $conv->id, 'whatsapp_account_id' => $account->id, 'direction' => Message::DIRECTION_INBOUND, 'sender_type' => Message::SENDER_CUSTOMER, 'body' => 'ADMIN', 'delivery_status' => Message::STATUS_DELIVERED, 'provider_timestamp' => $monUtc->addSeconds(30)]);
+        $handoffDecision = $engine->evaluateAndQueue($account, $contact, $conv->fresh(), $mAdmin);
+        $this->assertSame('handoff_admin', $handoffDecision->stage);
+        $this->assertSame(Conversation::MODE_ADMIN, $conv->fresh()->mode);
+        Queue::assertPushed(SendBotReplyJob::class, fn (SendBotReplyJob $job): bool => $job->messageId === $handoffDecision->outboundMessageId && $job->allowInAdminMode === true);
+
+        CarbonImmutable::setTestNow();
+        \Illuminate\Support\Carbon::setTestNow();
+    }
+
+    public function test_send_bot_reply_job_merges_early_echo_handles_ambiguous_timeout_failed_and_allow_in_admin_mode(): void
+    {
+        [, $account, , $conv] = $this->createPublishedAccount();
+        $conv->update(['mode' => Conversation::MODE_ADMIN, 'mode_version' => 2]);
+
+        // Pre-insert early-arriving fromMe webhook echo (R-11)
+        $earlyEcho = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_OUTBOUND,
+            'sender_type' => Message::SENDER_SYSTEM_EXTERNAL,
+            'body' => 'Konfirmasi handoff admin',
+            'provider_message_id' => 'waha_early_999',
+            'delivery_status' => Message::STATUS_DELIVERED,
+            'ack_level' => 2,
+            'provider_timestamp' => now('UTC'),
+        ]);
+
+        $botMsg = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_OUTBOUND,
+            'sender_type' => Message::SENDER_BOT,
+            'body' => 'Konfirmasi handoff admin',
+            'delivery_status' => Message::STATUS_PENDING,
+            'provider_timestamp' => now('UTC'),
+        ]);
+
+        $gateway = new class implements WahaGatewayInterface
+        {
+            public bool $throwTimeout = false;
+
+            public function createAndStartSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'working');
+            }
+
+            public function getSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'working');
+            }
+
+            public function stopSession(string $sessionName): void {}
+
+            public function logoutSession(string $sessionName): void {}
+
+            public function getQrCode(string $sessionName): WahaQrCode
+            {
+                return new WahaQrCode('image/png', '');
+            }
+
+            public function sendText(string $sessionName, string $chatId, string $text): WahaSendResult
+            {
+                if ($this->throwTimeout) {
+                    throw new WahaAmbiguousTimeoutException('Read timeout');
+                }
+
+                return new WahaSendResult('waha_early_999');
+            }
+
+            public function sendImage(string $sessionName, string $chatId, string $mimeType, string $base64Data, ?string $caption = null, ?string $filename = null): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function resolveLid(string $sessionName, string $lid): ?\App\Domains\Waha\Data\WahaResolvedContact
+            {
+                return null;
+            }
+
+            public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 10): array
+            {
+                return [];
+            }
+        };
+
+        // allowInAdminMode: true sends even in MODE_ADMIN and merges early echo (R-11)
+        (new SendBotReplyJob($botMsg->id, expectedModeVersion: 2, allowInAdminMode: true))->handle($gateway);
+        $botMsg->refresh();
+        $this->assertSame('waha_early_999', $botMsg->provider_message_id);
+        $this->assertSame(Message::STATUS_DELIVERED, $botMsg->delivery_status);
+        $this->assertSame(2, $botMsg->ack_level);
+        $this->assertDatabaseMissing('messages', ['id' => $earlyEcho->id]);
+
+        // Ambiguous timeout -> STATUS_NEEDS_REVIEW
+        $timeoutMsg = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_OUTBOUND,
+            'sender_type' => Message::SENDER_BOT,
+            'body' => 'Pesan timeout',
+            'delivery_status' => Message::STATUS_PENDING,
+            'provider_timestamp' => now('UTC'),
+        ]);
+        $gateway->throwTimeout = true;
+        (new SendBotReplyJob($timeoutMsg->id, expectedModeVersion: 2, allowInAdminMode: true))->handle($gateway);
+        $timeoutMsg->refresh();
+        $this->assertSame(Message::STATUS_NEEDS_REVIEW, $timeoutMsg->delivery_status);
+        $this->assertSame('AMBIGUOUS_TIMEOUT', $timeoutMsg->error_code);
+
+        // failed() hook marks pending message as FAILED (WORKER_EXCEPTION)
+        $failedMsg = Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_OUTBOUND,
+            'sender_type' => Message::SENDER_BOT,
+            'body' => 'Pesan gagal worker',
+            'delivery_status' => Message::STATUS_PENDING,
+            'provider_timestamp' => now('UTC'),
+        ]);
+        (new SendBotReplyJob($failedMsg->id, expectedModeVersion: 2, allowInAdminMode: true))->failed(new RuntimeException('Worker crash'));
+        $failedMsg->refresh();
+        $this->assertSame(Message::STATUS_FAILED, $failedMsg->delivery_status);
+        $this->assertSame('WORKER_EXCEPTION', $failedMsg->error_code);
+    }
+
+    public function test_inbound_event_handler_does_not_deadlock_lock_when_queue_connection_is_sync(): void
+    {
+        config(['queue.default' => 'sync']);
+        [, $account] = $this->createPublishedAccount();
+
+        $sentTexts = [];
+        $this->app->instance(WahaGatewayInterface::class, new class($sentTexts) implements WahaGatewayInterface
+        {
+            public function __construct(public array &$sent) {}
+
+            public function createAndStartSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'working');
+            }
+
+            public function getSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'working');
+            }
+
+            public function stopSession(string $sessionName): void {}
+
+            public function logoutSession(string $sessionName): void {}
+
+            public function getQrCode(string $sessionName): WahaQrCode
+            {
+                return new WahaQrCode('image/png', '');
+            }
+
+            public function sendText(string $sessionName, string $chatId, string $text): WahaSendResult
+            {
+                $this->sent[] = $text;
+
+                return new WahaSendResult('sync_sent_1');
+            }
+
+            public function sendImage(string $sessionName, string $chatId, string $mimeType, string $base64Data, ?string $caption = null, ?string $filename = null): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function resolveLid(string $sessionName, string $lid): ?\App\Domains\Waha\Data\WahaResolvedContact
+            {
+                return null;
+            }
+
+            public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 10): array
+            {
+                return [];
+            }
+        });
+
+        $nowUtc = CarbonImmutable::now('UTC');
+        // Ensure account is open 24/7 so we never freeze Carbon::now() (which Lock::block() relies on)
+        $account->businessHours()->delete();
+        for ($d = 0; $d <= 6; $d++) {
+            BusinessHour::create([
+                'whatsapp_account_id' => $account->id,
+                'day_of_week' => $d,
+                'start_time' => '00:00:00',
+                'end_time' => '24:00:00',
+                'is_active' => true,
+            ]);
+        }
+        $owner = User::factory()->owner()->create();
+        app(AccountConfigPublisher::class)->publish($owner, $account);
+        $account->refresh();
+
+        $wh = WebhookEvent::create([
+            'whatsapp_account_id' => $account->id,
+            'waha_session_name' => $account->waha_session_name,
+            'event_type' => 'message',
+            'dedup_key' => hash('sha256', 'sync_queue_reentrancy_test'),
+            'processing_status' => WebhookEvent::STATUS_RECEIVED,
+            'received_at' => $nowUtc,
+        ]);
+
+        $inbound = new NormalizedWahaEvent(
+            eventType: 'message',
+            sessionName: $account->waha_session_name,
+            dedupKey: $wh->dedup_key,
+            providerMessageId: 'cust_sync_1',
+            externalChatId: '6281234567890@c.us',
+            externalLid: null,
+            phoneE164: '+6281234567890',
+            fromMe: false,
+            body: 'MENU',
+            hasMedia: false,
+            mediaUrl: null,
+            mediaMimeType: null,
+            ackLevel: null,
+            sessionStatus: null,
+            providerTimestampUtc: $nowUtc,
+            isIgnored: false,
+            ignoreReason: null,
+        );
+
+        // Must complete cleanly without LockTimeoutException even on sync queue!
+        app(InboundEventHandler::class)->handle($wh->id, $inbound);
+
+        $this->assertCount(1, $sentTexts);
+        $this->assertStringContainsString('Menu Utama', $sentTexts[0]);
+        $this->assertDatabaseHas('messages', [
+            'provider_message_id' => 'sync_sent_1',
+            'delivery_status' => Message::STATUS_SUBMITTED,
+        ]);
     }
 }

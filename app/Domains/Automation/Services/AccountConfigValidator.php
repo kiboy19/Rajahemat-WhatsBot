@@ -75,9 +75,15 @@ class AccountConfigValidator
 
         foreach ($byDay as $day => $ranges) {
             usort($ranges, static fn (array $a, array $b): int => $a['start'] <=> $b['start']);
+            $maxEnd = $ranges[0]['end'];
+            $maxEndLabel = $ranges[0]['label'];
             for ($i = 1; $i < count($ranges); $i++) {
-                if ($ranges[$i]['start'] < $ranges[$i - 1]['end']) {
-                    $errors[] = "Konflik jadwal: shift jam kerja tumpang tindih pada hari {$day} ({$ranges[$i - 1]['label']} dan {$ranges[$i]['label']}).";
+                if ($ranges[$i]['start'] < $maxEnd) {
+                    $errors[] = "Konflik jadwal: shift jam kerja tumpang tindih pada hari {$day} ({$maxEndLabel} dan {$ranges[$i]['label']}).";
+                }
+                if ($ranges[$i]['end'] > $maxEnd) {
+                    $maxEnd = $ranges[$i]['end'];
+                    $maxEndLabel = $ranges[$i]['label'];
                 }
             }
         }
@@ -111,17 +117,21 @@ class AccountConfigValidator
 
         foreach ($nodes as $node) {
             if (! $node->is_root) {
-                if ($node->parent_id === null || ! $nodesById->has($node->parent_id)) {
+                $parent = $node->parent_id !== null ? $nodesById->get($node->parent_id) : null;
+                if ($parent === null) {
                     $errors[] = "Menu '{$node->title}' tidak memiliki menu induk aktif yang valid.";
+                } elseif ($parent->action_type !== MenuNode::ACTION_SUBMENU) {
+                    $errors[] = "Menu '{$node->title}' menunjuk induk '{$parent->title}' yang bukan bertipe submenu.";
                 }
 
                 $optionKey = trim((string) $node->option_key);
+                $normalizedOptionKey = KeywordRule::normalize($optionKey);
                 if ($optionKey === '') {
                     $errors[] = "Menu '{$node->title}' wajib memiliki kode pilihan (option_key).";
-                } elseif ($optionKey === '0') {
-                    $errors[] = "Kode pilihan '0' pada menu '{$node->title}' dicadangkan untuk perintah KEMBALI.";
+                } elseif (in_array($normalizedOptionKey, self::RESERVED_COMMANDS, true)) {
+                    $errors[] = "Kode pilihan '{$optionKey}' pada menu '{$node->title}' dicadangkan untuk perintah sistem wajib.";
                 } else {
-                    $groupKey = ($node->parent_id ?? 0).'|'.mb_strtolower($optionKey);
+                    $groupKey = ($node->parent_id ?? 0).'|'.$normalizedOptionKey;
                     if (isset($seenOptionKeys[$groupKey])) {
                         $errors[] = "Konflik menu: kode pilihan '{$optionKey}' ganda di bawah induk yang sama.";
                     }

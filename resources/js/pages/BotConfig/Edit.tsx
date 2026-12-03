@@ -81,7 +81,11 @@ interface BotConfigProps {
 
 const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
-export default function BotConfigEdit({
+export default function BotConfigEdit(props: BotConfigProps) {
+    return <BotConfigEditForm key={props.account.id} {...props} />;
+}
+
+function BotConfigEditForm({
     account,
     activeSnapshot,
     hasUnpublishedChanges,
@@ -211,11 +215,101 @@ export default function BotConfigEdit({
         });
     };
 
+    const normalizedInitialShifts = useMemo(
+        () =>
+            (shifts.length > 0
+                ? shifts
+                : [{ day_of_week: 1, start_time: '09:00', end_time: '17:00', is_active: true }]
+            ).map((s) => ({
+                day_of_week: Number(s.day_of_week),
+                start_time: s.start_time.slice(0, 5),
+                end_time: s.end_time.slice(0, 5),
+                is_active: Boolean(s.is_active),
+            })),
+        [shifts],
+    );
+
+    const hasUnsavedScheduleEdits = useMemo(() => {
+        const currentShifts = draftShifts.map((s) => ({
+            day_of_week: Number(s.day_of_week),
+            start_time: s.start_time.slice(0, 5),
+            end_time: s.end_time.slice(0, 5),
+            is_active: Boolean(s.is_active),
+        }));
+
+        if (JSON.stringify(currentShifts) !== JSON.stringify(normalizedInitialShifts)) {
+            return true;
+        }
+
+        return (
+            scheduleForm.data.closed_message_template !== account.closed_message_template ||
+            scheduleForm.data.fallback_message_template !== account.fallback_message_template ||
+            scheduleForm.data.admin_handoff_message !== account.admin_handoff_message ||
+            Number(scheduleForm.data.stale_message_minutes) !== Number(account.stale_message_minutes) ||
+            Number(scheduleForm.data.fallback_repeat_limit) !== Number(account.fallback_repeat_limit)
+        );
+    }, [account, draftShifts, normalizedInitialShifts, scheduleForm.data]);
+
+    const handlePublish = () => {
+        if (
+            hasUnsavedScheduleEdits &&
+            !window.confirm(
+                'Anda memiliki perubahan belum disimpan pada tab Jam Operasional & Template. Lanjutkan menerbitkan draf tersimpan terakhir?',
+            )
+        ) {
+            return;
+        }
+        router.post(`/accounts/${account.id}/bot-config/publish`);
+    };
+
     const previewText = useMemo(() => {
         const node = menus.find((m) => m.id === previewNodeId) ?? menus.find((m) => m.is_root);
         if (!node) {
             return 'Belum ada menu utama. Tambahkan node dengan centang "Menu Utama (Root)".';
         }
+
+        if (node.action_type === 'handoff_admin') {
+            const handoffMsg =
+                scheduleForm.data.admin_handoff_message.trim() ||
+                'Baik, percakapan Anda sedang diteruskan ke Admin kami. Mohon tunggu sebentar.';
+            return `${handoffMsg}\n\n[Mode percakapan beralih ke Admin — bot berhenti otomatis]`;
+        }
+
+        if (node.action_type === 'static_reply') {
+            const body = node.body_template?.trim() || '(Isi teks balasan statis belum diisi)';
+            return `${body}\n\nKetik MENU untuk awal · ADMIN untuk bantuan`;
+        }
+
+        if (node.action_type === 'show_catalog_category') {
+            const categoryLabel = node.target_category?.trim() || '(Kategori belum ditentukan)';
+            const itemsInCat = catalogItems.filter(
+                (i) => i.category.toLowerCase() === categoryLabel.toLowerCase(),
+            );
+            const lines = [`*Daftar Produk — ${categoryLabel}*`];
+            if (node.body_template?.trim()) {
+                lines.push(node.body_template.trim());
+            }
+            lines.push('');
+            if (itemsInCat.length > 0) {
+                itemsInCat.forEach((item, idx) => lines.push(`${idx + 1}. *${item.name}*\n   (Deskripsi & tautan diambil live dari katalog)`));
+            } else {
+                lines.push('(Belum ada produk aktif pada kategori ini — data diambil live dari Katalog)');
+            }
+            lines.push('', 'Ketik 0 untuk kembali · MENU untuk awal · ADMIN untuk bantuan');
+            return lines.join('\n');
+        }
+
+        if (node.action_type === 'show_catalog_item') {
+            const targetItem = catalogItems.find((i) => i.id === node.target_catalog_item_id);
+            const lines = [targetItem ? `*${targetItem.name}* (${targetItem.category})` : '*Produk Katalog belum dipilih*'];
+            if (node.body_template?.trim()) {
+                lines.push(node.body_template.trim());
+            }
+            lines.push('(Deskripsi lengkap & tautan produk diambil live dari Katalog)');
+            lines.push('', 'Ketik 0 untuk kembali · MENU untuk awal · ADMIN untuk bantuan');
+            return lines.join('\n');
+        }
+
         const children = menus
             .filter((m) => m.parent_id === node.id && !m.is_root && m.is_active)
             .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
@@ -234,7 +328,7 @@ export default function BotConfigEdit({
         }
         lines.push('Ketik MENU untuk awal · ADMIN untuk bantuan');
         return lines.join('\n');
-    }, [menus, previewNodeId]);
+    }, [catalogItems, menus, previewNodeId, scheduleForm.data.admin_handoff_message]);
 
     return (
         <AppLayout title={`Konfigurasi Bot — ${account.label}`}>
@@ -260,6 +354,11 @@ export default function BotConfigEdit({
                             Ada Perubahan Draf Belum Diterbitkan
                         </span>
                     )}
+                    {hasUnsavedScheduleEdits && (
+                        <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 text-xs font-medium">
+                            Tab Jadwal Belum Disimpan
+                        </span>
+                    )}
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -271,7 +370,7 @@ export default function BotConfigEdit({
                     </Link>
                     <button
                         type="button"
-                        onClick={() => router.post(`/accounts/${account.id}/bot-config/publish`)}
+                        onClick={handlePublish}
                         className="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
                     >
                         Validasi & Terbitkan

@@ -21,7 +21,11 @@ interface CatalogPageProps {
     items: CatalogItemRow[];
 }
 
-export default function CatalogIndex({ account, items }: CatalogPageProps) {
+export default function CatalogIndex(props: CatalogPageProps) {
+    return <CatalogIndexContent key={props.account.id} {...props} />;
+}
+
+function CatalogIndexContent({ account, items }: CatalogPageProps) {
     const [editingId, setEditingId] = useState<number | null>(null);
 
     const form = useForm({

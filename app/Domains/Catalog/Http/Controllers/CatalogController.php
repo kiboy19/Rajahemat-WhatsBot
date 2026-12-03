@@ -71,6 +71,12 @@ class CatalogController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        foreach (['category', 'name', 'short_description'] as $field) {
+            if (array_key_exists($field, $data)) {
+                $data[$field] = trim((string) $data[$field]);
+            }
+        }
+
         $catalogItem->update($data);
 
         return back()->with('success', 'Item katalog diperbarui (langsung berlaku live).');
