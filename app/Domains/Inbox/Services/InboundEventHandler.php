@@ -7,6 +7,8 @@ use App\Domains\Automation\Services\AutoReplyEngine;
 use App\Domains\Media\Services\PrivateMediaService;
 use App\Domains\Waha\Data\NormalizedWahaEvent;
 use App\Domains\Waha\Services\WhatsappAccountSessionService;
+use App\Models\Campaign;
+use App\Models\CampaignRecipient;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\WebhookEvent;
@@ -96,28 +98,70 @@ class InboundEventHandler
                 ->lockForUpdate()
                 ->first();
 
-            if ($message === null) {
+            $recipient = CampaignRecipient::query()
+                ->where('provider_message_id', $event->providerMessageId)
+                ->whereHas('campaign', static fn ($q) => $q->where('whatsapp_account_id', $account->id))
+                ->lockForUpdate()
+                ->first();
+
+            if ($message === null && $recipient === null) {
                 return false;
             }
 
             $newStatus = $this->mapAckToStatus($event->ackLevel);
-            if ($newStatus === Message::STATUS_FAILED) {
-                // Never overwrite already delivered/read messages with a late error ACK.
-                if (! in_array($message->delivery_status, [Message::STATUS_DELIVERED, Message::STATUS_READ], true)) {
-                    $message->update([
-                        'delivery_status' => Message::STATUS_FAILED,
-                        'ack_level' => $event->ackLevel,
-                    ]);
-                }
-            } elseif ($newStatus !== null) {
-                $currentRank = self::ACK_RANK[$message->delivery_status] ?? -1;
-                $incomingRank = self::ACK_RANK[$newStatus] ?? -1;
 
-                if ($incomingRank > $currentRank) {
-                    $message->update([
-                        'delivery_status' => $newStatus,
-                        'ack_level' => $event->ackLevel,
-                    ]);
+            if ($message !== null) {
+                if ($newStatus === Message::STATUS_FAILED) {
+                    if (! in_array($message->delivery_status, [Message::STATUS_DELIVERED, Message::STATUS_READ], true)) {
+                        $message->update([
+                            'delivery_status' => Message::STATUS_FAILED,
+                            'ack_level' => $event->ackLevel,
+                        ]);
+                    }
+                } elseif ($newStatus !== null) {
+                    $currentRank = self::ACK_RANK[$message->delivery_status] ?? -1;
+                    $incomingRank = self::ACK_RANK[$newStatus] ?? -1;
+
+                    if ($incomingRank > $currentRank) {
+                        $message->update([
+                            'delivery_status' => $newStatus,
+                            'ack_level' => $event->ackLevel,
+                        ]);
+                    }
+                }
+            }
+
+            if ($recipient !== null) {
+                if ($event->ackLevel < 0) {
+                    if ($recipient->status !== CampaignRecipient::STATUS_CONFIRMED) {
+                        $recipient->update([
+                            'status' => CampaignRecipient::STATUS_FAILED,
+                            'ack_level' => $event->ackLevel,
+                            'skip_or_fail_reason' => 'ack_error',
+                            'last_error' => "WAHA ACK error ({$event->ackLevel})",
+                        ]);
+
+                        // Late error ACK flips already-completed campaign to completed_with_errors
+                        Campaign::query()
+                            ->whereKey($recipient->campaign_id)
+                            ->where('status', Campaign::STATUS_COMPLETED)
+                            ->update([
+                                'status' => Campaign::STATUS_COMPLETED_WITH_ERRORS,
+                                'updated_at' => now('UTC'),
+                            ]);
+                    }
+                } elseif ($event->ackLevel >= 2) {
+                    if (in_array($recipient->status, [CampaignRecipient::STATUS_SUBMITTED, CampaignRecipient::STATUS_NEEDS_REVIEW], true)) {
+                        $recipient->update([
+                            'status' => CampaignRecipient::STATUS_CONFIRMED,
+                            'ack_level' => max((int) ($recipient->ack_level ?? 0), $event->ackLevel),
+                            'confirmed_at' => $recipient->confirmed_at ?? now('UTC'),
+                        ]);
+                    } elseif ($recipient->status === CampaignRecipient::STATUS_CONFIRMED && ($recipient->ack_level === null || $event->ackLevel > $recipient->ack_level)) {
+                        $recipient->update(['ack_level' => $event->ackLevel]);
+                    }
+                } elseif ($event->ackLevel === 1 && $recipient->ack_level === null) {
+                    $recipient->update(['ack_level' => 1]);
                 }
             }
 
