@@ -346,4 +346,49 @@ class WahaHttpClientTest extends TestCase
         // 404 on lids endpoint degrades gracefully to empty list
         $this->assertSame([], $directory->listLids('rajahemat_cs_1', 1000, 1000));
     }
+
+    public function test_directory_parsers_handle_lid_number_field_empty_strings_scalar_last_message_and_raw_pn(): void
+    {
+        Http::fake([
+            'http://waha.internal:3000/api/contacts/all*' => Http::response([
+                [
+                    'id' => '14829104829104@lid',
+                    'number' => '14829104829104',
+                    'name' => '',
+                    'shortName' => 'Nama Short',
+                    'pushname' => '',
+                    'pushName' => 'Push Fallback',
+                    'isMyContact' => true,
+                ],
+            ], 200),
+            'http://waha.internal:3000/api/rajahemat_cs_1/chats*' => Http::response([
+                [
+                    'id' => '6281234567890@c.us',
+                    'name' => '',
+                    'pushname' => 'Chat Pushname',
+                    'lastMessage' => 'scalar-not-array',
+                ],
+            ], 200),
+            'http://waha.internal:3000/api/rajahemat_cs_1/lids*' => Http::response([
+                ['lid' => '14829104829104@lid', 'pn' => '6281999111222'],
+            ], 200),
+        ]);
+
+        $directory = app(WahaContactDirectoryInterface::class);
+
+        $contacts = $directory->listContacts('rajahemat_cs_1');
+        $this->assertCount(1, $contacts);
+        $this->assertNull($contacts[0]->phoneE164); // MUST NOT treat LID digits in `number` as E.164!
+        $this->assertSame('Nama Short', $contacts[0]->name);
+        $this->assertSame('Push Fallback', $contacts[0]->pushName);
+
+        $chats = $directory->listChats('rajahemat_cs_1');
+        $this->assertCount(1, $chats);
+        $this->assertSame('Chat Pushname', $chats[0]->name);
+        $this->assertNull($chats[0]->lastMessageTimestampUtc);
+
+        $lids = $directory->listLids('rajahemat_cs_1');
+        $this->assertCount(1, $lids);
+        $this->assertSame('+6281999111222', $lids[0]->phoneE164);
+    }
 }

@@ -176,6 +176,14 @@ export default function ContactsIndex({
 
             const json = await res.json().catch(() => ({}));
             if (!res.ok) {
+                if (res.status === 419) {
+                    setSyncPreviewError('Sesi halaman kedaluwarsa. Muat ulang (refresh) halaman lalu coba lagi.');
+                    return;
+                }
+                if (res.status === 429) {
+                    setSyncPreviewError('Terlalu banyak permintaan sinkronisasi dalam 1 menit. Tunggu sebentar lalu coba lagi.');
+                    return;
+                }
                 const validationMsg =
                     json?.errors?.whatsapp_account_id?.[0] ??
                     json?.errors?.source?.[0] ??
@@ -218,10 +226,13 @@ export default function ContactsIndex({
                     setSyncPreview(null);
                 },
                 onError: (errors) => {
+                    const firstErr = Object.values(errors)[0];
                     setSyncCommitError(
                         errors.sync_token ||
                             errors.selected_keys ||
+                            errors.extra_tags ||
                             errors.whatsapp_account_id ||
+                            firstErr ||
                             'Gagal menyimpan kontak terpilih.',
                     );
                 },
@@ -716,6 +727,7 @@ export default function ContactsIndex({
             {/* WAHA Contact Sync Preview & Select Modal */}
             {syncPreview && (
                 <WahaSyncModal
+                    key={syncPreview.sync_token}
                     preview={syncPreview}
                     submitting={committingSync}
                     commitError={syncCommitError}

@@ -13,6 +13,7 @@ use App\Models\ContactConsent;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -87,7 +88,7 @@ class WahaContactSyncService
             );
         }
 
-        if (in_array($source, [self::SOURCE_CHATS, self::SOURCE_BOTH], true)) {
+        if (in_array($source, [self::SOURCE_CHATS, self::SOURCE_BOTH], true) && ! $truncated) {
             $this->collectFromChats(
                 sessionName: $account->waha_session_name,
                 selfPhones: $selfPhones,
@@ -173,15 +174,16 @@ class WahaContactSyncService
         string $extraTagsRaw = '',
         ?string $ipAddress = null,
     ): WahaSyncCommitResult {
-        return Cache::lock("lock:waha_sync:{$syncToken}", 30)->block(5, function () use (
-            $actor,
-            $syncToken,
-            $accountId,
-            $selectedKeys,
-            $markOptedIn,
-            $extraTagsRaw,
-            $ipAddress,
-        ): WahaSyncCommitResult {
+        try {
+            return Cache::lock("lock:waha_sync:{$syncToken}", 30)->block(5, function () use (
+                $actor,
+                $syncToken,
+                $accountId,
+                $selectedKeys,
+                $markOptedIn,
+                $extraTagsRaw,
+                $ipAddress,
+            ): WahaSyncCommitResult {
             $cached = Cache::get($this->cacheKey($syncToken));
             if (! is_array($cached)) {
                 throw ValidationException::withMessages([
@@ -287,6 +289,13 @@ class WahaContactSyncService
                         $sourceTags = is_array($entry['source_tags'] ?? null) ? $entry['source_tags'] : [];
                         $incomingTags = array_values(array_unique([...$sourceTags, ...$extraTags]));
 
+                        // Gather all matching rows (phone, chatId, lid) to enforce strict opted_out precedence across split rows
+                        $matchedRows = array_values(array_filter([
+                            $byPhone[$phone] ?? null,
+                            $byChat[$chatId] ?? null,
+                            $lid !== null ? ($byLid[$lid] ?? null) : null,
+                        ]));
+
                         // Priority: phone -> chatId -> lid (prevents colliding with unique phone_e164 when both rows exist)
                         $contact = $byPhone[$phone] ?? $byChat[$chatId] ?? ($lid !== null ? ($byLid[$lid] ?? null) : null);
 
@@ -331,10 +340,19 @@ class WahaContactSyncService
                             continue;
                         }
 
+                        // HARD COMPLIANCE GUARD: If ANY matched row (including split @lid row) is opted_out, NEVER flip to opted_in!
+                        $anyMatchedOptedOut = false;
+                        foreach ($matchedRows as $mr) {
+                            $mrConsent = $existingConsents->get($mr->id);
+                            if ($mrConsent !== null && $mrConsent->status === ContactConsent::STATUS_OPTED_OUT) {
+                                $anyMatchedOptedOut = true;
+                                break;
+                            }
+                        }
+
                         $consent = $existingConsents->get($contact->id);
 
-                        // HARD COMPLIANCE GUARD: WAHA sync MUST NEVER flip opted_out back to opted_in!
-                        if ($consent !== null && $consent->status === ContactConsent::STATUS_OPTED_OUT) {
+                        if ($anyMatchedOptedOut || ($consent !== null && $consent->status === ContactConsent::STATUS_OPTED_OUT)) {
                             $skippedOptedOut++;
                             continue;
                         }
@@ -354,7 +372,7 @@ class WahaContactSyncService
                                 'new_status' => ContactConsent::STATUS_OPTED_IN,
                                 'source' => ContactConsent::SOURCE_WAHA_SYNC,
                                 'actor_user_id' => $actor->id,
-                                'note' => "Disinkronkan dari WhatsApp (sumber: {$source}) dengan izin promosi.",
+                                'note' => "Disinkronkan dari WhatsApp (sumber: {$source}) oleh {$actor->name}.",
                                 'created_at' => $now,
                             ]);
                             $existingConsents->put($contact->id, $consent);
@@ -373,7 +391,7 @@ class WahaContactSyncService
                                 'new_status' => ContactConsent::STATUS_OPTED_IN,
                                 'source' => ContactConsent::SOURCE_WAHA_SYNC,
                                 'actor_user_id' => $actor->id,
-                                'note' => "Disinkronkan dari WhatsApp (sumber: {$source}) dengan izin promosi.",
+                                'note' => "Disinkronkan dari WhatsApp (sumber: {$source}) oleh {$actor->name}.",
                                 'created_at' => $now,
                             ]);
                             $optedInApplied++;
@@ -409,7 +427,12 @@ class WahaContactSyncService
                 optedInApplied: $optedInApplied,
                 skippedOptedOut: $skippedOptedOut,
             );
-        });
+            });
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages([
+                'sync_token' => 'Penyimpanan sinkronisasi untuk pratinjau ini sedang diproses. Mohon tunggu sebentar lalu coba lagi.',
+            ]);
+        }
     }
 
     private function assertAccountCanSync(WhatsappAccount $account): void
@@ -445,7 +468,7 @@ class WahaContactSyncService
 
                 foreach ($batch as $mapping) {
                     if ($mapping->phoneE164 !== null) {
-                        $map[$mapping->lid] = $mapping->phoneE164;
+                        $map[$this->normalizeLid($mapping->lid)] = $mapping->phoneE164;
                     }
                 }
 
@@ -503,7 +526,7 @@ class WahaContactSyncService
                     $skippedStats['self']++;
                     continue;
                 }
-                if ($entry->isMyContact === false) {
+                if ($entry->isMyContact === false || ($entry->isMyContact === null && $entry->name === null && $entry->pushName === null)) {
                     $skippedStats['not_saved_contact']++;
                     continue;
                 }
@@ -534,6 +557,10 @@ class WahaContactSyncService
             }
 
             if (count($batch) < self::PAGE_SIZE) {
+                break;
+            }
+            if ($page === self::MAX_PAGES - 1) {
+                $truncated = true;
                 break;
             }
             $offset += self::PAGE_SIZE;
@@ -604,6 +631,10 @@ class WahaContactSyncService
             }
 
             if (count($batch) < self::PAGE_SIZE) {
+                break;
+            }
+            if ($page === self::MAX_PAGES - 1) {
+                $truncated = true;
                 break;
             }
             $offset += self::PAGE_SIZE;
@@ -705,19 +736,33 @@ class WahaContactSyncService
 
         $items = [];
         foreach ($candidates as $c) {
-            $matched = $existingByPhone[$c['phone_e164']]
-                ?? $existingByChat[$c['chat_id']]
-                ?? ($c['external_lid'] !== null ? ($existingByLid[$c['external_lid']] ?? null) : null);
+            $matchedRows = array_values(array_filter([
+                $existingByPhone[$c['phone_e164']] ?? null,
+                $existingByChat[$c['chat_id']] ?? null,
+                $c['external_lid'] !== null ? ($existingByLid[$c['external_lid']] ?? null) : null,
+            ]));
 
-            if ($matched === null) {
+            $matched = $matchedRows[0] ?? null;
+
+            if ($matchedRows === []) {
                 $matchStatus = self::MATCH_NEW;
             } else {
-                $consentStatus = $matched->consent?->status ?? ContactConsent::STATUS_UNKNOWN;
-                $matchStatus = match ($consentStatus) {
-                    ContactConsent::STATUS_OPTED_OUT => self::MATCH_EXISTING_OPTED_OUT,
-                    ContactConsent::STATUS_OPTED_IN => self::MATCH_EXISTING_OPTED_IN,
-                    default => self::MATCH_EXISTING_UNKNOWN,
-                };
+                $anyOptedOut = false;
+                $anyOptedIn = false;
+                foreach ($matchedRows as $mr) {
+                    $status = $mr->consent?->status ?? ContactConsent::STATUS_UNKNOWN;
+                    if ($status === ContactConsent::STATUS_OPTED_OUT) {
+                        $anyOptedOut = true;
+                        break;
+                    }
+                    if ($status === ContactConsent::STATUS_OPTED_IN) {
+                        $anyOptedIn = true;
+                    }
+                }
+
+                $matchStatus = $anyOptedOut
+                    ? self::MATCH_EXISTING_OPTED_OUT
+                    : ($anyOptedIn ? self::MATCH_EXISTING_OPTED_IN : self::MATCH_EXISTING_UNKNOWN);
             }
 
             $items[] = new WahaSyncPreviewItem(
@@ -742,16 +787,17 @@ class WahaContactSyncService
     private function resolvePhoneAndLid(string $rawId, ?string $hintPhone, array $lidMap): array
     {
         $lower = strtolower($rawId);
-        $lid = str_ends_with($lower, '@lid') ? $rawId : null;
+        $lid = str_ends_with($lower, '@lid') ? $this->normalizeLid($rawId) : null;
 
-        if ($hintPhone !== null && preg_match('/^\+[1-9]\d{7,14}$/', $hintPhone) === 1) {
-            return [$hintPhone, $lid];
-        }
-
+        // Strictly resolve @lid via $lidMap; never trust $hintPhone which may hold LID digits
         if ($lid !== null) {
-            $mapped = $lidMap[$rawId] ?? null;
+            $mapped = $lidMap[$lid] ?? null;
 
             return [$mapped !== null && preg_match('/^\+[1-9]\d{7,14}$/', $mapped) === 1 ? $mapped : null, $lid];
+        }
+
+        if ($hintPhone !== null && preg_match('/^\+[1-9]\d{7,14}$/', $hintPhone) === 1) {
+            return [$hintPhone, null];
         }
 
         if (str_contains($rawId, '@')) {
@@ -764,7 +810,19 @@ class WahaContactSyncService
             }
         }
 
-        return [null, $lid];
+        return [null, null];
+    }
+
+    private function normalizeLid(string $lid): string
+    {
+        if (! str_contains($lid, '@')) {
+            return strtolower(trim($lid));
+        }
+
+        [$local, $domain] = explode('@', trim($lid), 2);
+        $userPart = explode(':', $local)[0];
+
+        return $userPart.'@'.strtolower($domain);
     }
 
     private function isGroupId(string $id): bool

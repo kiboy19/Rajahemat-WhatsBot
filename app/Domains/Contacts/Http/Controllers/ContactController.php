@@ -180,7 +180,7 @@ class ContactController extends Controller
 
         $data = $request->validate([
             'whatsapp_account_id' => ['required', 'integer', Rule::exists('whatsapp_accounts', 'id')],
-            'sync_token' => ['required', 'string', 'max:100'],
+            'sync_token' => ['required', 'uuid'],
             'selected_keys' => ['required', 'array', 'min:1', 'max:'.WahaContactSyncService::MAX_PREVIEW_ITEMS],
             'selected_keys.*' => ['string', 'max:40'],
             'mark_opted_in' => ['sometimes', 'boolean'],

@@ -524,4 +524,93 @@ class WahaContactSyncTest extends TestCase
                 ->where('pagination.total', 55)
             );
     }
+
+    public function test_split_opted_out_lid_row_blocks_opt_in_on_matching_phone_row(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = $this->makeWorkingAccount();
+
+        // Phone row with unknown consent
+        $phoneContact = Contact::create([
+            'whatsapp_account_id' => $account->id,
+            'external_chat_id' => '628120000055@c.us',
+            'phone_e164' => '+628120000055',
+            'display_name' => 'Pelanggan Split',
+            'tags' => [],
+        ]);
+
+        // Separate unmerged @lid row for the SAME customer that opted out via STOP
+        $lidContact = Contact::create([
+            'whatsapp_account_id' => $account->id,
+            'external_chat_id' => '555666777@lid',
+            'external_lid' => '555666777@lid',
+            'phone_e164' => null,
+            'identity_needs_review' => true,
+            'tags' => [],
+        ]);
+        ContactConsent::create([
+            'whatsapp_account_id' => $account->id,
+            'contact_id' => $lidContact->id,
+            'status' => ContactConsent::STATUS_OPTED_OUT,
+            'source' => ContactConsent::SOURCE_INBOUND_OPT_OUT,
+            'revoked_at' => now('UTC'),
+        ]);
+
+        $this->bindFakeDirectory(
+            contacts: [
+                // Even if WAHA puts LID digits in phoneE164 hint & uses :0 device suffix, must resolve via $lidMap
+                new WahaContactEntry('555666777:0@lid', '+555666777000', 'Pelanggan Split WA', null, false, false, true),
+                // Unnamed contact with null isMyContact must be skipped
+                new WahaContactEntry('628120000088@c.us', '+628120000088', null, null, false, false, null),
+            ],
+            lids: [
+                new WahaLidMapping('555666777@lid', '+628120000055', '628120000055@c.us'),
+            ],
+        );
+
+        $service = app(WahaContactSyncService::class);
+        $preview = $service->preview($owner, $account, WahaContactSyncService::SOURCE_CONTACTS);
+
+        $this->assertCount(1, $preview->items);
+        $this->assertSame('628120000055', $preview->items[0]->key);
+        $this->assertSame(WahaContactSyncService::MATCH_EXISTING_OPTED_OUT, $preview->items[0]->matchStatus);
+        $this->assertFalse($preview->items[0]->defaultSelected);
+        $this->assertSame(1, $preview->skippedStats['not_saved_contact']);
+
+        // Even if forced in selected_keys with markOptedIn=true, phone row MUST NOT become opted_in
+        $result = $service->commit($owner, $preview->syncToken, $account->id, ['628120000055'], true, '');
+        $this->assertSame(0, $result->optedInApplied);
+        $this->assertSame(1, $result->skippedOptedOut);
+        $this->assertNull($phoneContact->fresh()->consent);
+    }
+
+    public function test_commit_with_mark_opted_in_false_and_preview_truncation_cap(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = $this->makeWorkingAccount();
+
+        $contacts = [];
+        for ($i = 1; $i <= WahaContactSyncService::MAX_PREVIEW_ITEMS + 2; $i++) {
+            $digits = '62814'.str_pad((string) $i, 8, '0', STR_PAD_LEFT);
+            $contacts[] = new WahaContactEntry("{$digits}@c.us", "+{$digits}", "Kontak {$i}", null, false, false, true);
+        }
+
+        $this->bindFakeDirectory(contacts: $contacts);
+
+        $service = app(WahaContactSyncService::class);
+        $preview = $service->preview($owner, $account, WahaContactSyncService::SOURCE_CONTACTS);
+
+        $this->assertCount(WahaContactSyncService::MAX_PREVIEW_ITEMS, $preview->items);
+        $this->assertTrue($preview->truncated);
+
+        // Commit 1 contact with markOptedIn = false
+        $firstKey = $preview->items[0]->key;
+        $result = $service->commit($owner, $preview->syncToken, $account->id, [$firstKey], false, 'segmen-baru');
+
+        $this->assertSame(1, $result->created);
+        $this->assertSame(0, $result->optedInApplied);
+        $saved = Contact::where('phone_e164', '+'.$firstKey)->firstOrFail();
+        $this->assertNull($saved->consent);
+        $this->assertEqualsCanonicalizing(['wa-kontak', 'segmen-baru'], $saved->tags);
+    }
 }

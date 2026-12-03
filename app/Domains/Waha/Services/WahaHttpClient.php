@@ -211,24 +211,27 @@ class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterf
                 continue;
             }
 
-            $isGroup = (bool) ($item['isGroup'] ?? false) || str_ends_with(strtolower($id), '@g.us');
-            $phoneE164 = $isGroup ? null : $this->extractPhoneE164($id);
+            $lowerId = strtolower($id);
+            $isGroup = (bool) ($item['isGroup'] ?? false) || str_ends_with($lowerId, '@g.us');
+            $isNonPhoneId = $isGroup
+                || str_ends_with($lowerId, '@lid')
+                || str_ends_with($lowerId, '@broadcast')
+                || str_ends_with($lowerId, '@newsletter');
 
-            if (! $isGroup && $phoneE164 === null && is_string($item['number'] ?? null)) {
-                $digits = preg_replace('/\D+/', '', $item['number']) ?? '';
-                if ($digits !== '' && preg_match('/^[1-9]\d{7,14}$/', $digits) === 1) {
-                    $phoneE164 = '+'.$digits;
-                }
+            $phoneE164 = $isNonPhoneId ? null : $this->extractPhoneE164($id);
+
+            if (! $isNonPhoneId && $phoneE164 === null && is_string($item['number'] ?? null)) {
+                $phoneE164 = $this->extractDigitsPhoneE164($item['number']);
             }
 
-            $rawName = $item['name'] ?? $item['shortName'] ?? null;
-            $rawPushName = $item['pushname'] ?? $item['pushName'] ?? null;
+            $name = $this->firstNonEmptyString($item['name'] ?? null, $item['shortName'] ?? null);
+            $pushName = $this->firstNonEmptyString($item['pushname'] ?? null, $item['pushName'] ?? null);
 
             $entries[] = new WahaContactEntry(
                 id: $id,
                 phoneE164: $phoneE164,
-                name: is_string($rawName) && trim($rawName) !== '' ? trim($rawName) : null,
-                pushName: is_string($rawPushName) && trim($rawPushName) !== '' ? trim($rawPushName) : null,
+                name: $name,
+                pushName: $pushName,
                 isMe: (bool) ($item['isMe'] ?? false),
                 isGroup: $isGroup,
                 isMyContact: array_key_exists('isMyContact', $item) && is_bool($item['isMyContact'])
@@ -264,12 +267,17 @@ class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterf
                 continue;
             }
 
-            $rawName = $item['name'] ?? $item['pushName'] ?? null;
-            $rawTs = $item['timestamp'] ?? ($item['lastMessage']['timestamp'] ?? null);
+            $name = $this->firstNonEmptyString(
+                $item['name'] ?? null,
+                $item['pushName'] ?? null,
+                $item['pushname'] ?? null,
+            );
+            $lastMessage = is_array($item['lastMessage'] ?? null) ? $item['lastMessage'] : null;
+            $rawTs = $item['timestamp'] ?? ($lastMessage['timestamp'] ?? null);
 
             $entries[] = new WahaChatEntry(
                 id: $id,
-                name: is_string($rawName) && trim($rawName) !== '' ? trim($rawName) : null,
+                name: $name,
                 lastMessageTimestampUtc: $this->parseOptionalTimestampSeconds($rawTs),
             );
         }
@@ -306,10 +314,14 @@ class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterf
             }
 
             $pn = is_string($item['pn'] ?? null) ? trim($item['pn']) : null;
+            $phoneE164 = $this->extractPhoneE164($pn);
+            if ($phoneE164 === null && $pn !== null && ! str_contains($pn, '@')) {
+                $phoneE164 = $this->extractDigitsPhoneE164($pn);
+            }
 
             $mappings[] = new WahaLidMapping(
                 lid: $lid,
-                phoneE164: $this->extractPhoneE164($pn),
+                phoneE164: $phoneE164,
                 chatId: $pn !== '' ? $pn : null,
             );
         }
@@ -438,13 +450,31 @@ class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterf
         }
 
         [$local, $domain] = explode('@', $waId, 2);
-        if (! in_array($domain, ['c.us', 's.whatsapp.net'], true)) {
+        if (! in_array(strtolower($domain), ['c.us', 's.whatsapp.net'], true)) {
             return null;
         }
 
         $userPart = explode(':', $local)[0];
 
-        return ($userPart !== '' && ctype_digit($userPart)) ? '+'.$userPart : null;
+        return ($userPart !== '' && preg_match('/^[1-9]\d{7,14}$/', $userPart) === 1) ? '+'.$userPart : null;
+    }
+
+    private function extractDigitsPhoneE164(string $raw): ?string
+    {
+        $digits = preg_replace('/\D+/', '', $raw) ?? '';
+
+        return ($digits !== '' && preg_match('/^[1-9]\d{7,14}$/', $digits) === 1) ? '+'.$digits : null;
+    }
+
+    private function firstNonEmptyString(mixed ...$values): ?string
+    {
+        foreach ($values as $value) {
+            if (is_string($value) && trim($value) !== '') {
+                return trim($value);
+            }
+        }
+
+        return null;
     }
 
     private function parseTimestamp(mixed $raw): CarbonImmutable

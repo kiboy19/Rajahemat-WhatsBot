@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 
 export interface WahaSyncPreviewItem {
     key: string;
@@ -79,6 +79,16 @@ export function WahaSyncModal({
     const [markOptedIn, setMarkOptedIn] = useState(true);
     const [visibleLimit, setVisibleLimit] = useState(PAGE_SLICE);
 
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape' && !submitting) {
+                onClose();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [submitting, onClose]);
+
     const filteredItems = useMemo(() => {
         const needle = search.trim().toLowerCase();
 
@@ -119,6 +129,7 @@ export function WahaSyncModal({
     }, [preview.skipped_stats]);
 
     const toggleOne = (key: string) => {
+        if (submitting) return;
         setSelectedKeys((prev) => {
             const next = new Set(prev);
             if (next.has(key)) {
@@ -272,15 +283,17 @@ export function WahaSyncModal({
                     <div className="ml-auto flex items-center gap-2">
                         <button
                             type="button"
+                            disabled={submitting}
                             onClick={selectAllFiltered}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
                         >
                             Pilih Semua Tampil
                         </button>
                         <button
                             type="button"
+                            disabled={submitting}
                             onClick={clearAllFiltered}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
                         >
                             Hapus Pilihan Tampil
                         </button>
@@ -323,9 +336,10 @@ export function WahaSyncModal({
                                                 <td className="px-4 py-2.5" onClick={(e) => e.stopPropagation()}>
                                                     <input
                                                         type="checkbox"
+                                                        disabled={submitting}
                                                         checked={checked}
                                                         onChange={() => toggleOne(item.key)}
-                                                        className="rounded border-slate-300 text-emerald-600"
+                                                        className="rounded border-slate-300 text-emerald-600 disabled:opacity-50"
                                                     />
                                                 </td>
                                                 <td className="px-4 py-2.5">
@@ -388,19 +402,21 @@ export function WahaSyncModal({
                             </label>
                             <input
                                 type="text"
+                                disabled={submitting}
                                 value={extraTags}
                                 onChange={(e) => setExtraTags(e.target.value)}
                                 placeholder="mis. promo-desember, pelanggan-lama"
-                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs disabled:opacity-50"
                             />
                         </div>
                         <div className="md:col-span-6 pt-3 md:pt-4">
                             <label className="inline-flex items-center gap-2 text-xs text-slate-700">
                                 <input
                                     type="checkbox"
+                                    disabled={submitting}
                                     checked={markOptedIn}
                                     onChange={(e) => setMarkOptedIn(e.target.checked)}
-                                    className="rounded border-slate-300 text-emerald-600"
+                                    className="rounded border-slate-300 text-emerald-600 disabled:opacity-50"
                                 />
                                 Tandai kontak terpilih sebagai <strong>Opt-In</strong> (siap terima broadcast)
                             </label>
