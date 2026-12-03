@@ -1,0 +1,52 @@
+# Production HTTPS override — run with:
+# docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+services:
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_DOMAIN: "${APP_DOMAIN:?APP_DOMAIN must be set for production TLS}"
+    volumes:
+      - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - nginx
+    networks:
+      - public_edge
+
+  nginx:
+    # Remove direct host port exposure; all public traffic must terminate TLS at Caddy
+    ports: !reset []
+
+  app:
+    environment:
+      APP_ENV: "production"
+      APP_DEBUG: "false"
+      SESSION_SECURE_COOKIE: "true"
+      LOG_LEVEL: "info"
+
+  worker-high:
+    environment:
+      APP_ENV: "production"
+      APP_DEBUG: "false"
+      LOG_LEVEL: "info"
+
+  worker-broadcast:
+    environment:
+      APP_ENV: "production"
+      APP_DEBUG: "false"
+      LOG_LEVEL: "info"
+
+  scheduler:
+    environment:
+      APP_ENV: "production"
+      APP_DEBUG: "false"
+      LOG_LEVEL: "info"
+
+volumes:
+  caddy_data:
+  caddy_config:
