@@ -2,8 +2,12 @@
 
 namespace App\Domains\Waha\Services;
 
+use App\Domains\Waha\Contracts\WahaContactDirectoryInterface;
 use App\Domains\Waha\Contracts\WahaGatewayInterface;
+use App\Domains\Waha\Data\WahaChatEntry;
 use App\Domains\Waha\Data\WahaChatMessage;
+use App\Domains\Waha\Data\WahaContactEntry;
+use App\Domains\Waha\Data\WahaLidMapping;
 use App\Domains\Waha\Data\WahaQrCode;
 use App\Domains\Waha\Data\WahaResolvedContact;
 use App\Domains\Waha\Data\WahaSendResult;
@@ -16,7 +20,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
-class WahaHttpClient implements WahaGatewayInterface
+class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterface
 {
     public function __construct(
         private readonly string $baseUrl,
@@ -182,6 +186,149 @@ class WahaHttpClient implements WahaGatewayInterface
         }
 
         return $messages;
+    }
+
+    public function listContacts(string $sessionName, int $limit = 500, int $offset = 0): array
+    {
+        $response = $this->request(fn (PendingRequest $http) => $http->get('/api/contacts/all', [
+            'session' => $sessionName,
+            'limit' => $limit,
+            'offset' => $offset,
+        ]));
+
+        $this->throwIfFailed($response, ambiguousOnServerError: false);
+
+        $items = $this->jsonArray($response);
+        $entries = [];
+
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $id = $this->extractMessageId($item);
+            if ($id === '') {
+                continue;
+            }
+
+            $isGroup = (bool) ($item['isGroup'] ?? false) || str_ends_with(strtolower($id), '@g.us');
+            $phoneE164 = $isGroup ? null : $this->extractPhoneE164($id);
+
+            if (! $isGroup && $phoneE164 === null && is_string($item['number'] ?? null)) {
+                $digits = preg_replace('/\D+/', '', $item['number']) ?? '';
+                if ($digits !== '' && preg_match('/^[1-9]\d{7,14}$/', $digits) === 1) {
+                    $phoneE164 = '+'.$digits;
+                }
+            }
+
+            $rawName = $item['name'] ?? $item['shortName'] ?? null;
+            $rawPushName = $item['pushname'] ?? $item['pushName'] ?? null;
+
+            $entries[] = new WahaContactEntry(
+                id: $id,
+                phoneE164: $phoneE164,
+                name: is_string($rawName) && trim($rawName) !== '' ? trim($rawName) : null,
+                pushName: is_string($rawPushName) && trim($rawPushName) !== '' ? trim($rawPushName) : null,
+                isMe: (bool) ($item['isMe'] ?? false),
+                isGroup: $isGroup,
+                isMyContact: array_key_exists('isMyContact', $item) && is_bool($item['isMyContact'])
+                    ? $item['isMyContact']
+                    : null,
+            );
+        }
+
+        return $entries;
+    }
+
+    public function listChats(string $sessionName, int $limit = 500, int $offset = 0): array
+    {
+        $encodedSession = rawurlencode($sessionName);
+
+        $response = $this->request(fn (PendingRequest $http) => $http->get("/api/{$encodedSession}/chats", [
+            'limit' => $limit,
+            'offset' => $offset,
+        ]));
+
+        $this->throwIfFailed($response, ambiguousOnServerError: false);
+
+        $items = $this->jsonArray($response);
+        $entries = [];
+
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $id = $this->extractMessageId($item);
+            if ($id === '') {
+                continue;
+            }
+
+            $rawName = $item['name'] ?? $item['pushName'] ?? null;
+            $rawTs = $item['timestamp'] ?? ($item['lastMessage']['timestamp'] ?? null);
+
+            $entries[] = new WahaChatEntry(
+                id: $id,
+                name: is_string($rawName) && trim($rawName) !== '' ? trim($rawName) : null,
+                lastMessageTimestampUtc: $this->parseOptionalTimestampSeconds($rawTs),
+            );
+        }
+
+        return $entries;
+    }
+
+    public function listLids(string $sessionName, int $limit = 1000, int $offset = 0): array
+    {
+        $encodedSession = rawurlencode($sessionName);
+
+        $response = $this->request(fn (PendingRequest $http) => $http->get("/api/{$encodedSession}/lids", [
+            'limit' => $limit,
+            'offset' => $offset,
+        ]));
+
+        if (in_array($response->status(), [404, 405, 501], true)) {
+            return [];
+        }
+
+        $this->throwIfFailed($response, ambiguousOnServerError: false);
+
+        $items = $this->jsonArray($response);
+        $mappings = [];
+
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $lid = is_string($item['lid'] ?? null) ? trim($item['lid']) : '';
+            if ($lid === '') {
+                continue;
+            }
+
+            $pn = is_string($item['pn'] ?? null) ? trim($item['pn']) : null;
+
+            $mappings[] = new WahaLidMapping(
+                lid: $lid,
+                phoneE164: $this->extractPhoneE164($pn),
+                chatId: $pn !== '' ? $pn : null,
+            );
+        }
+
+        return $mappings;
+    }
+
+    private function parseOptionalTimestampSeconds(mixed $raw): ?int
+    {
+        if (! is_numeric($raw)) {
+            return null;
+        }
+
+        $int = (int) $raw;
+        if ($int > 1_000_000_000_000) {
+            $int = intdiv($int, 1000);
+        }
+
+        return $int > 0 ? $int : null;
     }
 
     private function buildSendResult(Response $response): WahaSendResult

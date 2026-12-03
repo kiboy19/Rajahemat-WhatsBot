@@ -2,8 +2,12 @@
 
 namespace Tests\Unit\Domains\Waha;
 
+use App\Domains\Waha\Contracts\WahaContactDirectoryInterface;
 use App\Domains\Waha\Contracts\WahaGatewayInterface;
+use App\Domains\Waha\Data\WahaChatEntry;
 use App\Domains\Waha\Data\WahaChatMessage;
+use App\Domains\Waha\Data\WahaContactEntry;
+use App\Domains\Waha\Data\WahaLidMapping;
 use App\Domains\Waha\Data\WahaResolvedContact;
 use App\Domains\Waha\Exceptions\WahaAmbiguousTimeoutException;
 use App\Domains\Waha\Exceptions\WahaClientException;
@@ -244,5 +248,102 @@ class WahaHttpClientTest extends TestCase
             return str_contains($request->url(), '/chats/62812%40c.us/messages')
                 && $request['downloadMedia'] === 'false';
         });
+    }
+
+    public function test_list_contacts_parses_standard_and_serialized_ids_and_nullable_flags(): void
+    {
+        Http::fake([
+            'http://waha.internal:3000/api/contacts/all*' => Http::response([
+                [
+                    'id' => '6281234567890@c.us',
+                    'number' => '6281234567890',
+                    'name' => 'Budi Toko',
+                    'pushname' => 'Budi',
+                    'isMe' => false,
+                    'isGroup' => false,
+                    'isMyContact' => true,
+                ],
+                [
+                    'id' => ['_serialized' => '1203630123456@g.us'],
+                    'name' => 'Grup Reseller',
+                    'isGroup' => true,
+                ],
+                [
+                    'id' => '6281999888777@s.whatsapp.net',
+                    'pushname' => 'Siti Tanpa Flag',
+                ],
+            ], 200),
+        ]);
+
+        $directory = app(WahaContactDirectoryInterface::class);
+        $entries = $directory->listContacts('rajahemat_cs_1', 500, 0);
+
+        $this->assertCount(3, $entries);
+        $this->assertInstanceOf(WahaContactEntry::class, $entries[0]);
+        $this->assertSame('6281234567890@c.us', $entries[0]->id);
+        $this->assertSame('+6281234567890', $entries[0]->phoneE164);
+        $this->assertSame('Budi Toko', $entries[0]->name);
+        $this->assertSame('Budi', $entries[0]->pushName);
+        $this->assertTrue($entries[0]->isMyContact);
+        $this->assertFalse($entries[0]->isGroup);
+
+        $this->assertSame('1203630123456@g.us', $entries[1]->id);
+        $this->assertTrue($entries[1]->isGroup);
+        $this->assertNull($entries[1]->phoneE164);
+
+        $this->assertSame('+6281999888777', $entries[2]->phoneE164);
+        $this->assertNull($entries[2]->isMyContact);
+        $this->assertSame('Siti Tanpa Flag', $entries[2]->pushName);
+
+        Http::assertSent(function (Request $request): bool {
+            return str_starts_with($request->url(), 'http://waha.internal:3000/api/contacts/all')
+                && $request->hasHeader('X-Api-Key', 'super-secret-waha-key-999')
+                && $request['session'] === 'rajahemat_cs_1'
+                && (int) $request['limit'] === 500
+                && (int) $request['offset'] === 0;
+        });
+    }
+
+    public function test_list_chats_and_list_lids_parse_entries_and_tolerate_lids_404(): void
+    {
+        Http::fake([
+            'http://waha.internal:3000/api/rajahemat_cs_1/chats*' => Http::response([
+                [
+                    'id' => ['_serialized' => '628111222333@c.us'],
+                    'name' => 'Pelanggan Chat',
+                    'timestamp' => 1764680400,
+                ],
+                [
+                    'id' => '987654321@lid',
+                    'name' => 'Pelanggan LID',
+                    'timestamp' => 1764680500000,
+                ],
+            ], 200),
+            'http://waha.internal:3000/api/rajahemat_cs_1/lids*' => Http::sequence()
+                ->push([
+                    ['lid' => '987654321@lid', 'pn' => '628555666777@c.us'],
+                ], 200)
+                ->push(['message' => 'Not Found'], 404),
+        ]);
+
+        $directory = app(WahaContactDirectoryInterface::class);
+
+        $chats = $directory->listChats('rajahemat_cs_1', 200, 0);
+        $this->assertCount(2, $chats);
+        $this->assertInstanceOf(WahaChatEntry::class, $chats[0]);
+        $this->assertSame('628111222333@c.us', $chats[0]->id);
+        $this->assertSame('Pelanggan Chat', $chats[0]->name);
+        $this->assertSame(1764680400, $chats[0]->lastMessageTimestampUtc);
+        $this->assertSame(1764680500, $chats[1]->lastMessageTimestampUtc);
+
+        $lids = $directory->listLids('rajahemat_cs_1', 1000, 0);
+        $this->assertCount(1, $lids);
+        $this->assertInstanceOf(WahaLidMapping::class, $lids[0]);
+        $this->assertSame('987654321@lid', $lids[0]->lid);
+        $this->assertSame('+628555666777', $lids[0]->phoneE164);
+        $this->assertSame('628555666777@c.us', $lids[0]->chatId);
+
+        // 404 on lids endpoint degrades gracefully to empty list
+        $this->assertSame([], $directory->listLids('rajahemat_cs_1', 1000, 1000));
     }
 }
