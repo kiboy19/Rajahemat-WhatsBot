@@ -530,6 +530,26 @@ export default function InboxIndex({
                                             {selectedConversation.contact.external_chat_id ?? '-'}
                                         </dd>
                                     </div>
+                                    <div>
+                                        <dt className="text-slate-400">Izin Promosi</dt>
+                                        <dd className="mt-1">
+                                            <span
+                                                className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                                                    selectedConversation.contact.consent_status === 'opted_in'
+                                                        ? 'bg-emerald-100 text-emerald-800'
+                                                        : selectedConversation.contact.consent_status === 'opted_out'
+                                                          ? 'bg-rose-100 text-rose-800'
+                                                          : 'bg-slate-100 text-slate-600'
+                                                }`}
+                                            >
+                                                {selectedConversation.contact.consent_status === 'opted_in'
+                                                    ? 'Opt-In Aktif'
+                                                    : selectedConversation.contact.consent_status === 'opted_out'
+                                                      ? 'Opt-Out (Berhenti)'
+                                                      : 'Belum Ada Izin'}
+                                            </span>
+                                        </dd>
+                                    </div>
                                 </dl>
 
                                 {selectedConversation.contact.identity_needs_review && (

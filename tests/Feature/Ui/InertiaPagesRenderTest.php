@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Ui;
 
+use App\Models\Campaign;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -110,6 +111,57 @@ class InertiaPagesRenderTest extends TestCase
                 ->component('Catalog/Index')
                 ->where('account.id', $account->id)
                 ->has('items')
+            );
+    }
+
+    public function test_owner_renders_contacts_and_campaigns_inertia_pages(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create(['label' => 'CS 1', 'waha_session_name' => 'cs_1']);
+        $campaign = Campaign::create([
+            'whatsapp_account_id' => $account->id,
+            'name' => 'Promo UI',
+            'status' => Campaign::STATUS_DRAFT,
+            'content_type' => Campaign::CONTENT_TEXT,
+            'body_snapshot' => 'Halo promo',
+            'content_fingerprint' => hash('sha256', 'text|Halo promo|'),
+            'created_by_user_id' => $owner->id,
+        ]);
+
+        $this->actingAs($owner)
+            ->get('/contacts')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Contacts/Index')
+                ->has('accounts', 1)
+                ->has('contacts')
+            );
+
+        $this->actingAs($owner)
+            ->get('/campaigns')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Campaigns/Index')
+                ->has('campaigns', 1)
+            );
+
+        $this->actingAs($owner)
+            ->get('/campaigns/create')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Campaigns/Create')
+                ->has('accounts', 1)
+                ->has('optedInContacts')
+            );
+
+        $this->actingAs($owner)
+            ->get("/campaigns/{$campaign->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Campaigns/Show')
+                ->where('campaign.id', $campaign->id)
+                ->has('statusCounts')
+                ->has('recipients')
             );
     }
 }

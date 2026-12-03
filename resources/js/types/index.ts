@@ -38,6 +38,7 @@ export interface ContactSummary {
     external_chat_id: string | null;
     identity_needs_review: boolean;
     tags: string[];
+    consent_status?: 'opted_in' | 'opted_out' | 'unknown';
 }
 
 export interface ConversationSummary {
