@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\GroupForwardDelivery;
 use App\Models\GroupForwardJob;
 use App\Models\GroupForwardRun;
+use App\Models\Message;
 use App\Models\User;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappGroup;
@@ -61,6 +62,36 @@ class GroupForwardScheduleService
         }
 
         $validJids = $writableGroups->keys()->values()->all();
+        $sourceType = (string) ($input['source_type'] ?? GroupForwardJob::SOURCE_INBOX);
+        $sourceProviderMessageId = trim((string) ($input['source_provider_message_id'] ?? ''));
+        $sourceChatId = trim((string) ($input['source_chat_id'] ?? ''));
+        $sourcePreview = isset($input['source_preview']) ? mb_substr(trim((string) $input['source_preview']), 0, 500) : null;
+        $sourceHasMedia = (bool) ($input['source_has_media'] ?? false);
+        $sourceSenderLabel = isset($input['source_sender_label']) ? mb_substr(trim((string) $input['source_sender_label']), 0, 160) : null;
+
+        if ($sourceType === GroupForwardJob::SOURCE_INBOX) {
+            $inboxMessage = Message::query()
+                ->with(['conversation.contact:id,display_name,phone_e164,external_chat_id'])
+                ->where('whatsapp_account_id', $account->id)
+                ->where('provider_message_id', $sourceProviderMessageId)
+                ->first();
+
+            if ($inboxMessage === null) {
+                throw ValidationException::withMessages([
+                    'source_provider_message_id' => 'Pesan sumber Inbox tidak ditemukan pada nomor WhatsApp yang dipilih.',
+                ]);
+            }
+
+            $contact = $inboxMessage->conversation?->contact;
+            $contactLabel = $contact?->display_name ?: ($contact?->phone_e164 ?: ($contact?->external_chat_id ?? 'Pelanggan'));
+            $sourceChatId = $contact?->external_chat_id ?: ($contact?->phone_e164 ?: 'inbox:'.$inboxMessage->conversation_id);
+            $sourceHasMedia = $inboxMessage->media_asset_id !== null || $inboxMessage->media_placeholder !== null;
+            $sourceSenderLabel = mb_substr($inboxMessage->direction === Message::DIRECTION_OUTBOUND ? 'Anda' : $contactLabel, 0, 160);
+            $sourcePreview = $inboxMessage->body !== null
+                ? mb_substr(trim((string) $inboxMessage->body), 0, 500)
+                : ($sourceHasMedia ? '[Media / Lampiran]' : null);
+        }
+
         $scheduleMode = (string) ($input['schedule_mode'] ?? GroupForwardJob::MODE_NOW);
         $tz = $account->timezone ?: 'Asia/Jakarta';
         $nowUtc = CarbonImmutable::now('UTC');
@@ -71,6 +102,12 @@ class GroupForwardScheduleService
             $actor,
             $account,
             $input,
+            $sourceType,
+            $sourceChatId,
+            $sourceProviderMessageId,
+            $sourcePreview,
+            $sourceHasMedia,
+            $sourceSenderLabel,
             $validJids,
             $scheduleMode,
             $recurrenceConfig,
@@ -82,12 +119,12 @@ class GroupForwardScheduleService
                 'whatsapp_account_id' => $account->id,
                 'name' => trim((string) $input['name']),
                 'status' => GroupForwardJob::STATUS_ACTIVE,
-                'source_type' => (string) $input['source_type'],
-                'source_chat_id' => trim((string) $input['source_chat_id']),
-                'source_provider_message_id' => trim((string) $input['source_provider_message_id']),
-                'source_preview' => isset($input['source_preview']) ? mb_substr(trim((string) $input['source_preview']), 0, 500) : null,
-                'source_has_media' => (bool) ($input['source_has_media'] ?? false),
-                'source_sender_label' => isset($input['source_sender_label']) ? mb_substr(trim((string) $input['source_sender_label']), 0, 160) : null,
+                'source_type' => $sourceType,
+                'source_chat_id' => $sourceChatId,
+                'source_provider_message_id' => $sourceProviderMessageId,
+                'source_preview' => $sourcePreview,
+                'source_has_media' => $sourceHasMedia,
+                'source_sender_label' => $sourceSenderLabel,
                 'target_group_jids' => $validJids,
                 'schedule_mode' => $scheduleMode,
                 'recurrence_config' => $recurrenceConfig,
@@ -195,6 +232,9 @@ class GroupForwardScheduleService
     {
         return DB::transaction(function () use ($actor, $job, $ipAddress): GroupForwardJob {
             $locked = GroupForwardJob::query()->whereKey($job->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== GroupForwardJob::STATUS_ACTIVE) {
+                throw ValidationException::withMessages(['job' => 'Hanya tugas forward berstatus aktif yang dapat dijeda.']);
+            }
             $nowUtc = CarbonImmutable::now('UTC');
 
             $locked->update(['status' => GroupForwardJob::STATUS_PAUSED]);
@@ -234,6 +274,15 @@ class GroupForwardScheduleService
     {
         return DB::transaction(function () use ($actor, $job, $ipAddress): GroupForwardJob {
             $locked = GroupForwardJob::query()->whereKey($job->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== GroupForwardJob::STATUS_PAUSED) {
+                throw ValidationException::withMessages(['job' => 'Hanya tugas forward yang dijeda yang dapat dilanjutkan.']);
+            }
+
+            $account = WhatsappAccount::query()->findOrFail($locked->whatsapp_account_id);
+            if (! $account->canSendOutbound()) {
+                throw ValidationException::withMessages(['job' => 'Nomor WhatsApp belum berstatus Working & terverifikasi.']);
+            }
+
             $nowUtc = CarbonImmutable::now('UTC');
             $missedCutoff = $nowUtc->subMinutes(self::MISSED_GRACE_MINUTES);
 
@@ -289,9 +338,7 @@ class GroupForwardScheduleService
                 $resumedCount++;
             }
 
-            $locked->update([
-                'status' => $resumedCount > 0 ? GroupForwardJob::STATUS_ACTIVE : GroupForwardJob::STATUS_COMPLETED,
-            ]);
+            $this->refreshParentJobStatus($locked->id);
 
             AuditLog::create([
                 'actor_user_id' => $actor->id,
@@ -312,6 +359,9 @@ class GroupForwardScheduleService
     {
         return DB::transaction(function () use ($actor, $job, $ipAddress): GroupForwardJob {
             $locked = GroupForwardJob::query()->whereKey($job->id)->lockForUpdate()->firstOrFail();
+            if (! in_array($locked->status, [GroupForwardJob::STATUS_ACTIVE, GroupForwardJob::STATUS_PAUSED], true)) {
+                throw ValidationException::withMessages(['job' => 'Tugas forward sudah selesai atau dibatalkan.']);
+            }
             $nowUtc = CarbonImmutable::now('UTC');
 
             $runs = $locked->runs()
@@ -391,7 +441,9 @@ class GroupForwardScheduleService
 
     public function resumeRun(User $actor, GroupForwardRun $run, ?string $ipAddress = null): GroupForwardRun
     {
-        return DB::transaction(function () use ($actor, $run, $ipAddress): GroupForwardRun {
+        $wasExpired = false;
+
+        $result = DB::transaction(function () use ($actor, $run, $ipAddress, &$wasExpired): GroupForwardRun {
             $locked = GroupForwardRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
             $nowUtc = CarbonImmutable::now('UTC');
 
@@ -400,7 +452,9 @@ class GroupForwardScheduleService
             }
             if ($locked->expires_at->lessThanOrEqualTo($nowUtc)) {
                 $this->expireLockedRun($locked, $nowUtc);
-                throw ValidationException::withMessages(['run' => 'Jadwal telah melewati batas kedaluwarsa.']);
+                $wasExpired = true;
+
+                return $locked->fresh();
             }
 
             $account = WhatsappAccount::query()->findOrFail($locked->whatsapp_account_id);
@@ -441,6 +495,12 @@ class GroupForwardScheduleService
 
             return $locked->fresh();
         });
+
+        if ($wasExpired) {
+            throw ValidationException::withMessages(['run' => 'Jadwal telah melewati batas kedaluwarsa.']);
+        }
+
+        return $result;
     }
 
     public function cancelRun(User $actor, GroupForwardRun $run, ?string $ipAddress = null): GroupForwardRun
@@ -494,6 +554,11 @@ class GroupForwardScheduleService
             $locked = GroupForwardRun::query()->whereKey($run->id)->lockForUpdate()->firstOrFail();
             if ($locked->status !== GroupForwardRun::STATUS_COMPLETED_WITH_ERRORS) {
                 throw ValidationException::withMessages(['run' => 'Hanya jadwal berstatus selesai dengan error yang dapat diulang.']);
+            }
+
+            $account = WhatsappAccount::query()->findOrFail($locked->whatsapp_account_id);
+            if (! $account->canSendOutbound()) {
+                throw ValidationException::withMessages(['run' => 'Nomor WhatsApp belum berstatus Working & terverifikasi.']);
             }
 
             $nowUtc = CarbonImmutable::now('UTC');
@@ -744,10 +809,14 @@ class GroupForwardScheduleService
             $endDateStr = trim((string) ($input['end_date'] ?? ''));
 
             try {
-                $startDate = CarbonImmutable::createFromFormat('Y-m-d', $startDateStr, $tz)->startOfDay();
-                $endDate = CarbonImmutable::createFromFormat('Y-m-d', $endDateStr, $tz)->startOfDay();
+                $startDate = CarbonImmutable::createFromFormat('!Y-m-d', $startDateStr, $tz);
+                $endDate = CarbonImmutable::createFromFormat('!Y-m-d', $endDateStr, $tz);
             } catch (\Throwable) {
                 throw ValidationException::withMessages(['end_date' => 'Tanggal mulai dan tanggal berakhir wajib berformat YYYY-MM-DD.']);
+            }
+
+            if ($startDate === false || $endDate === false || $startDate->format('Y-m-d') !== $startDateStr || $endDate->format('Y-m-d') !== $endDateStr) {
+                throw ValidationException::withMessages(['end_date' => 'Tanggal mulai atau tanggal berakhir tidak valid (periksa kalender YYYY-MM-DD).']);
             }
 
             if ($endDate->lessThan($startDate)) {

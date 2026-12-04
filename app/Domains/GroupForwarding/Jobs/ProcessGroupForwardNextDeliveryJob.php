@@ -141,6 +141,14 @@ class ProcessGroupForwardNextDeliveryJob implements ShouldQueue
             return [false, 0];
         }
 
+        // Clear any prior defer timestamp/note now that pacing allows sending so skips never stay due
+        if ($freshRun->next_dispatch_at !== null || $freshRun->pacing_status_note !== null) {
+            $freshRun->update([
+                'next_dispatch_at' => null,
+                'pacing_status_note' => null,
+            ]);
+        }
+
         // Atomically claim 1 pending group delivery
         $delivery = DB::transaction(function () use ($freshRun): ?GroupForwardDelivery {
             $query = GroupForwardDelivery::query()

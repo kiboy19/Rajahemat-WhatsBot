@@ -37,12 +37,23 @@ class PostRestoreLockCommand extends Command
                 ->count()
             : 0;
 
+        $pendingGroupRunCount = Schema::hasTable('group_forward_runs')
+            ? GroupForwardRun::query()
+                ->whereIn('status', [
+                    GroupForwardRun::STATUS_RUNNING,
+                    GroupForwardRun::STATUS_QUEUED,
+                    GroupForwardRun::STATUS_SCHEDULED,
+                ])
+                ->count()
+            : 0;
+
         if ($dryRun) {
             $this->info(sprintf(
-                '[DRY RUN] Would lock %d account(s), pause %d active/queued campaign(s), and pause %d pending recipient(s).',
+                '[DRY RUN] Would lock %d account(s), pause %d active/queued campaign(s), pause %d pending recipient(s), and pause %d active/scheduled group forward run(s).',
                 $accountCount,
                 count($activeCampaignIds),
                 $pendingRecipientCount,
+                $pendingGroupRunCount,
             ));
 
             return self::SUCCESS;

@@ -266,7 +266,7 @@ class GroupForwardController extends Controller
 
                 return [
                     'provider_message_id' => $m->provider_message_id,
-                    'chat_id' => $contact?->external_chat_id ?? '',
+                    'chat_id' => $contact?->external_chat_id ?: ($contact?->phone_e164 ?: 'inbox:'.$m->conversation_id),
                     'sender_label' => $m->direction === Message::DIRECTION_OUTBOUND ? 'Anda' : $senderLabel,
                     'body' => $m->body,
                     'has_media' => $m->media_asset_id !== null || $m->media_placeholder !== null,
@@ -356,7 +356,8 @@ class GroupForwardController extends Controller
 
         $runs = $job->runs()
             ->withCount([
-                'deliveries as pending_count' => static fn ($q) => $q->where('status', GroupForwardDelivery::STATUS_PENDING),
+                'deliveries as pending_count' => static fn ($q) => $q->whereIn('status', [GroupForwardDelivery::STATUS_PENDING, GroupForwardDelivery::STATUS_PROCESSING]),
+                'deliveries as paused_count' => static fn ($q) => $q->where('status', GroupForwardDelivery::STATUS_PAUSED),
                 'deliveries as submitted_count' => static fn ($q) => $q->where('status', GroupForwardDelivery::STATUS_SUBMITTED),
                 'deliveries as confirmed_count' => static fn ($q) => $q->where('status', GroupForwardDelivery::STATUS_CONFIRMED),
                 'deliveries as failed_count' => static fn ($q) => $q->where('status', GroupForwardDelivery::STATUS_FAILED),
@@ -373,7 +374,7 @@ class GroupForwardController extends Controller
             ? $activeRun->deliveries()
                 ->orderByRaw("CASE WHEN status = 'needs_review' THEN 0 WHEN status = 'failed' THEN 1 WHEN status = 'processing' THEN 2 ELSE 3 END")
                 ->orderBy('id')
-                ->limit(300)
+                ->limit(500)
                 ->get()
                 ->map(static fn (GroupForwardDelivery $d): array => [
                     'id' => $d->id,
@@ -419,6 +420,7 @@ class GroupForwardController extends Controller
                 'started_at' => $r->started_at?->toIso8601String(),
                 'finished_at' => $r->finished_at?->toIso8601String(),
                 'pending_count' => (int) ($r->pending_count ?? 0),
+                'paused_count' => (int) ($r->paused_count ?? 0),
                 'submitted_count' => (int) ($r->submitted_count ?? 0),
                 'confirmed_count' => (int) ($r->confirmed_count ?? 0),
                 'failed_count' => (int) ($r->failed_count ?? 0),

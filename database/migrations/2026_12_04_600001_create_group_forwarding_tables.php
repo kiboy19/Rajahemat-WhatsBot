@@ -58,7 +58,7 @@ return new class extends Migration
             $table->timestampTz('finished_at')->nullable();
             $table->timestampsTz();
 
-            $table->index(['whatsapp_account_id', 'status', 'scheduled_at']);
+            $table->index(['whatsapp_account_id', 'status', 'scheduled_at'], 'gfr_acc_status_sched_idx');
         });
 
         Schema::create('group_forward_deliveries', function (Blueprint $table): void {

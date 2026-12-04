@@ -18,6 +18,7 @@ export function AppLayout({ title, children, fullHeight = false }: AppLayoutProp
         { label: 'Nomor WA & QR', href: '/accounts', show: user?.role === 'owner' },
         { label: 'Kontak & Izin', href: '/contacts', show: user?.role === 'owner' },
         { label: 'Kampanye', href: '/campaigns', show: user?.role === 'owner' },
+        { label: 'Forward Grup', href: '/group-forwards', show: user?.role === 'owner' },
         { label: 'Kesehatan', href: '/health', show: user?.role === 'owner' },
         { label: 'Audit Log', href: '/audit-logs', show: user?.role === 'owner' },
         { label: 'Pengguna', href: '/users', show: user?.role === 'owner' },

@@ -60,6 +60,34 @@ class GroupForwardingTest extends TestCase
         ], $overrides));
     }
 
+    private function makeInboxMessage(
+        WhatsappAccount $account,
+        string $providerMessageId,
+        string $body = 'Promo dari supplier',
+        string $chatId = '62812@c.us',
+    ): Message {
+        $contact = Contact::firstOrCreate(
+            ['whatsapp_account_id' => $account->id, 'external_chat_id' => $chatId],
+            ['phone_e164' => '+'.preg_replace('/\D+/', '', $chatId), 'display_name' => 'Supplier Utama'],
+        );
+        $conv = Conversation::firstOrCreate(
+            ['whatsapp_account_id' => $account->id, 'contact_id' => $contact->id],
+            ['mode' => Conversation::MODE_BOT, 'mode_version' => 1],
+        );
+
+        return Message::create([
+            'conversation_id' => $conv->id,
+            'whatsapp_account_id' => $account->id,
+            'direction' => Message::DIRECTION_INBOUND,
+            'sender_type' => Message::SENDER_CUSTOMER,
+            'provider_message_id' => $providerMessageId,
+            'body' => $body,
+            'delivery_status' => Message::STATUS_DELIVERED,
+            'provider_timestamp' => now('UTC'),
+            'created_at' => now('UTC'),
+        ]);
+    }
+
     public function test_sync_groups_preserves_tags_marks_read_only_and_left_groups(): void
     {
         $owner = User::factory()->owner()->create();
@@ -140,6 +168,8 @@ class GroupForwardingTest extends TestCase
         ]);
 
         $service = app(GroupForwardScheduleService::class);
+        $this->makeInboxMessage($account, 'false_62812@c.us_SRC1', 'Promo dari supplier');
+        $this->makeInboxMessage($account, 'false_62812@c.us_SRC2', 'Promo panjang');
         $tomorrowWib = CarbonImmutable::now('Asia/Jakarta')->addDay();
         $dayAfterWib = $tomorrowWib->addDay();
 
@@ -199,6 +229,25 @@ class GroupForwardingTest extends TestCase
                 'end_date' => $tomorrowWib->addDays(120)->format('Y-m-d'),
             ]);
             $this->fail('Expected ValidationException for > 90 days recurring span.');
+        } catch (ValidationException) {
+            $this->addToAssertionCount(1);
+        }
+
+        // Invalid calendar date (e.g. Feb 31) must be rejected instead of overflowing silently
+        try {
+            $service->createJob($owner, $account, [
+                'name' => 'Invalid Date Recurring',
+                'source_type' => GroupForwardJob::SOURCE_WAHA_CHAT,
+                'source_chat_id' => '12036355@g.us',
+                'source_provider_message_id' => 'false_12036355@g.us_SRC_BADDATE',
+                'target_group_jids' => ['12036301@g.us'],
+                'schedule_mode' => GroupForwardJob::MODE_RECURRING,
+                'days_of_week' => [1, 3, 5],
+                'times_wib' => ['10:00'],
+                'start_date' => '2026-02-28',
+                'end_date' => '2026-02-31',
+            ]);
+            $this->fail('Expected ValidationException for invalid calendar date 2026-02-31.');
         } catch (ValidationException) {
             $this->addToAssertionCount(1);
         }
@@ -264,6 +313,7 @@ class GroupForwardingTest extends TestCase
         }
 
         $service = app(GroupForwardScheduleService::class);
+        $this->makeInboxMessage($account, 'false_628111@c.us_ORIG', 'Promo forward sekarang', '628111@c.us');
         $job = $service->createJob($owner, $account, [
             'name' => 'Forward Sekarang',
             'source_type' => GroupForwardJob::SOURCE_INBOX,
@@ -364,6 +414,14 @@ class GroupForwardingTest extends TestCase
         $this->assertSame(GroupForwardRun::STATUS_PAUSED, $run->status);
         $this->assertSame('post_restore_lock', $run->paused_reason);
         $this->assertSame(GroupForwardJob::STATUS_PAUSED, $job->fresh()->status);
+
+        // Resuming job while account still requires manual verification must fail
+        try {
+            $service->resumeJob($owner, $job->fresh());
+            $this->fail('Expected ValidationException when resuming job on unverified account.');
+        } catch (ValidationException) {
+            $this->addToAssertionCount(1);
+        }
     }
 
     public function test_http_endpoints_enforce_owner_rbac_and_support_source_browsing_and_resolution(): void
@@ -454,5 +512,20 @@ class GroupForwardingTest extends TestCase
             ->patch("/group-forwards/groups/{$group->id}/tags", ['tags' => 'promo, jual-beli'])
             ->assertRedirect();
         $this->assertEqualsCanonicalizing(['promo', 'jual-beli'], $group->fresh()->tags);
+
+        // Owner Inertia pages render 200 OK
+        $this->actingAs($owner)->get('/group-forwards')->assertOk();
+        $this->actingAs($owner)->get('/group-forwards/create')->assertOk();
+
+        // Tampered Inbox message ID not belonging to this account is rejected
+        $this->actingAs($owner)->post('/group-forwards', [
+            'whatsapp_account_id' => $account->id,
+            'name' => 'Cross Account Tamper',
+            'source_type' => GroupForwardJob::SOURCE_INBOX,
+            'source_chat_id' => '628999@c.us',
+            'source_provider_message_id' => 'non_existent_msg_id',
+            'target_group_jids' => ['12036301@g.us'],
+            'schedule_mode' => GroupForwardJob::MODE_NOW,
+        ])->assertSessionHasErrors('source_provider_message_id');
     }
 }
