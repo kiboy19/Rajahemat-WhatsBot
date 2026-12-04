@@ -18,8 +18,10 @@ interface CampaignDetail {
     expires_at: string | null;
     confirmed_at: string | null;
     started_at: string | null;
+    next_dispatch_at: string | null;
     finished_at: string | null;
     paused_reason: string | null;
+    pacing_status_note: string | null;
 }
 
 interface RecipientRow {
@@ -198,9 +200,24 @@ export default function CampaignsShow({
                             Nomor pengirim belum siap kirim (pastikan sesi <strong>Working</strong> &amp; terverifikasi) agar kampanye dapat berjalan.
                         </div>
                     )}
+                    {campaign.status === 'running' && (campaign.pacing_status_note || campaign.next_dispatch_at) && (
+                        <div className="rounded-lg bg-sky-50 border border-sky-200 px-3 py-2 text-sky-900">
+                            <strong>Status Pacing:</strong> {campaign.pacing_status_note ?? 'Menunggu jadwal pengiriman berikutnya.'}
+                            {campaign.next_dispatch_at && (
+                                <span className="ml-1 text-sky-700">
+                                    (Lanjut: {formatWibTime(campaign.next_dispatch_at)} WIB)
+                                </span>
+                            )}
+                        </div>
+                    )}
                     {campaign.paused_reason && campaign.status === 'paused' && (
-                        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800">
-                            Alasan jeda: <strong>{campaign.paused_reason}</strong>
+                        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-800 space-y-0.5">
+                            <div>
+                                Alasan jeda: <strong>{campaign.paused_reason}</strong>
+                            </div>
+                            {campaign.pacing_status_note && (
+                                <div className="text-[11px] text-amber-900">{campaign.pacing_status_note}</div>
+                            )}
                         </div>
                     )}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 text-[11px] text-slate-600">

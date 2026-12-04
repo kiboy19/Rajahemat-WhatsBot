@@ -34,15 +34,21 @@ class Campaign extends Model
         'body_snapshot',
         'media_asset_id',
         'content_fingerprint',
+        'append_opt_out_footer',
         'audience_filter_snapshot',
         'scheduled_at',
         'expires_at',
         'confirmed_at',
         'started_at',
+        'next_dispatch_at',
         'finished_at',
         'created_by_user_id',
         'confirmed_by_user_id',
         'paused_reason',
+        'pacing_status_note',
+        'batch_sent_count',
+        'consecutive_failures',
+        'circuit_breaker_reset_at',
         'total_recipients',
     ];
 
@@ -50,11 +56,16 @@ class Campaign extends Model
     {
         return [
             'audience_filter_snapshot' => 'array',
+            'append_opt_out_footer' => 'boolean',
             'scheduled_at' => 'immutable_datetime',
             'expires_at' => 'immutable_datetime',
             'confirmed_at' => 'immutable_datetime',
             'started_at' => 'immutable_datetime',
+            'next_dispatch_at' => 'immutable_datetime',
             'finished_at' => 'immutable_datetime',
+            'circuit_breaker_reset_at' => 'immutable_datetime',
+            'batch_sent_count' => 'integer',
+            'consecutive_failures' => 'integer',
             'total_recipients' => 'integer',
         ];
     }

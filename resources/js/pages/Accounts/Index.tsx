@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { AppLayout } from '../../layouts/AppLayout';
+import { PacingSettingsModal } from '../../components/PacingSettingsModal';
 import { formatWibTime, type WhatsappAccountItem } from '../../types';
 
 interface AdminOption {
@@ -32,6 +33,7 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
     });
 
     const [qrModal, setQrModal] = useState<{ label: string; dataUri: string | null; error: string | null } | null>(null);
+    const [pacingAccount, setPacingAccount] = useState<WhatsappAccountItem | null>(null);
 
     const submitCreate = (e: FormEvent) => {
         e.preventDefault();
@@ -161,6 +163,16 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
                                 <dt className="text-slate-400">Sinkronisasi Terakhir (WIB)</dt>
                                 <dd className="text-slate-800">{formatWibTime(account.last_seen_at)}</dd>
                             </div>
+                            <div className="col-span-2 border-t border-slate-200/70 pt-2 mt-1">
+                                <dt className="text-slate-400">Pacing &amp; Kuota Broadcast</dt>
+                                <dd className="text-slate-800">
+                                    Jeda {account.broadcast_delay_min_sec ?? 30}&ndash;{account.broadcast_delay_max_sec ?? 60} dtk · Istirahat{' '}
+                                    {Math.round((account.broadcast_batch_cooldown_min_sec ?? 600) / 60)}&ndash;
+                                    {Math.round((account.broadcast_batch_cooldown_max_sec ?? 900) / 60)} mnt / {account.broadcast_batch_size ?? 15} pesan · Kuota{' '}
+                                    {account.broadcast_hourly_limit ?? 30}/jam, {account.broadcast_daily_limit ?? 100}/hari ({account.broadcast_window_start ?? '08:00'}&ndash;
+                                    {account.broadcast_window_end ?? '20:30'} WIB)
+                                </dd>
+                            </div>
                         </dl>
 
                         <div className="flex flex-wrap gap-2">
@@ -208,6 +220,13 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
                             >
                                 Katalog Produk
                             </Link>
+                            <button
+                                type="button"
+                                onClick={() => setPacingAccount(account)}
+                                className="px-3 py-1.5 rounded-lg border border-sky-300 bg-sky-50 text-sky-800 text-xs font-medium hover:bg-sky-100"
+                            >
+                                Atur Pacing &amp; Kuota
+                            </button>
                             <button
                                 type="button"
                                 onClick={() => {
@@ -277,6 +296,13 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
                         )}
                     </div>
                 </div>
+            )}
+            {pacingAccount && (
+                <PacingSettingsModal
+                    key={pacingAccount.id}
+                    account={pacingAccount}
+                    onClose={() => setPacingAccount(null)}
+                />
             )}
         </AppLayout>
     );

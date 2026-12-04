@@ -133,6 +133,8 @@ class CampaignController extends Controller
             'contact_ids' => ['sometimes', 'array'],
             'contact_ids.*' => ['integer'],
             'all_opted_in' => ['sometimes', 'boolean'],
+            'warm_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'frequency_cap_days' => ['nullable', 'integer', 'min:0', 'max:365'],
         ]);
 
         $account = WhatsappAccount::query()->findOrFail($data['whatsapp_account_id']);
@@ -140,6 +142,8 @@ class CampaignController extends Controller
             'tags' => $data['tags'] ?? [],
             'contact_ids' => $data['contact_ids'] ?? [],
             'all_opted_in' => (bool) ($data['all_opted_in'] ?? false),
+            'warm_days' => isset($data['warm_days']) ? (int) $data['warm_days'] : null,
+            'frequency_cap_days' => isset($data['frequency_cap_days']) ? (int) $data['frequency_cap_days'] : null,
         ]);
 
         return response()->json([
@@ -162,6 +166,9 @@ class CampaignController extends Controller
             'contact_ids' => ['sometimes', 'array'],
             'contact_ids.*' => ['integer'],
             'all_opted_in' => ['sometimes', 'boolean'],
+            'warm_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'frequency_cap_days' => ['nullable', 'integer', 'min:0', 'max:365'],
+            'append_opt_out_footer' => ['sometimes', 'boolean'],
             'confirm_now' => ['sometimes', 'boolean'],
             'send_mode' => ['sometimes', Rule::in(['now', 'scheduled'])],
             'scheduled_at_wib' => ['nullable', 'string'],
@@ -173,6 +180,8 @@ class CampaignController extends Controller
             'tags' => $data['tags'] ?? [],
             'contact_ids' => array_map('intval', $data['contact_ids'] ?? []),
             'all_opted_in' => (bool) ($data['all_opted_in'] ?? false),
+            'warm_days' => isset($data['warm_days']) ? (int) $data['warm_days'] : null,
+            'frequency_cap_days' => isset($data['frequency_cap_days']) ? (int) $data['frequency_cap_days'] : null,
         ];
 
         $confirmNow = (bool) ($data['confirm_now'] ?? false);
@@ -210,6 +219,7 @@ class CampaignController extends Controller
                         'name' => $data['name'],
                         'content_type' => $data['content_type'],
                         'body_snapshot' => $data['body_snapshot'] ?? null,
+                        'append_opt_out_footer' => (bool) ($data['append_opt_out_footer'] ?? true),
                         'audience_filter_snapshot' => $filter,
                     ],
                     image: $request->file('image'),
@@ -314,8 +324,10 @@ class CampaignController extends Controller
                 'expires_at' => $campaign->expires_at?->toIso8601String(),
                 'confirmed_at' => $campaign->confirmed_at?->toIso8601String(),
                 'started_at' => $campaign->started_at?->toIso8601String(),
+                'next_dispatch_at' => $campaign->next_dispatch_at?->toIso8601String(),
                 'finished_at' => $campaign->finished_at?->toIso8601String(),
                 'paused_reason' => $campaign->paused_reason,
+                'pacing_status_note' => $campaign->pacing_status_note,
             ],
             'statusCounts' => $statusCounts,
             'recipients' => $recipients,

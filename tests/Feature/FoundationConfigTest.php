@@ -34,8 +34,11 @@ class FoundationConfigTest extends TestCase
         $this->assertSame('Asia/Jakarta', $account->timezone);
         $this->assertSame(15, $account->stale_message_minutes);
         $this->assertSame(2, $account->fallback_repeat_limit);
-        $this->assertSame(4, $account->broadcast_delay_min_sec);
-        $this->assertSame(12, $account->broadcast_delay_max_sec);
+        $this->assertSame(30, $account->broadcast_delay_min_sec);
+        $this->assertSame(60, $account->broadcast_delay_max_sec);
+        $this->assertSame(15, $account->broadcast_batch_size);
+        $this->assertSame(30, $account->broadcast_hourly_limit);
+        $this->assertSame(100, $account->broadcast_daily_limit);
     }
 
     public function test_webhook_events_enforces_unique_dedup_key(): void

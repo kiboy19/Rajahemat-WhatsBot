@@ -45,6 +45,8 @@ class CampaignExecutionAndAckTest extends TestCase
             'requires_manual_verification' => false,
             'broadcast_delay_min_sec' => 4,
             'broadcast_delay_max_sec' => 12,
+            'broadcast_window_start' => '00:00:00',
+            'broadcast_window_end' => '24:00:00',
         ]);
 
         $c1 = Contact::create(['whatsapp_account_id' => $account->id, 'external_chat_id' => '628111111111@c.us', 'phone_e164' => '+628111111111', 'tags' => ['vip']]);

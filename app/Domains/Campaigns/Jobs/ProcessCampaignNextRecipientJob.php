@@ -4,11 +4,14 @@ namespace App\Domains\Campaigns\Jobs;
 
 use App\Domains\Campaigns\Services\CampaignLifecycleService;
 use App\Domains\Media\Services\PrivateMediaService;
+use App\Domains\Outbound\Data\PacingPreCheckDecision;
+use App\Domains\Outbound\Services\OutboundPacingService;
 use App\Domains\Waha\Contracts\WahaGatewayInterface;
 use App\Domains\Waha\Exceptions\WahaAmbiguousTimeoutException;
 use App\Domains\Waha\Exceptions\WahaClientException;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
+use App\Models\Contact;
 use App\Models\ContactConsent;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -40,7 +43,9 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
         WahaGatewayInterface $gateway,
         PrivateMediaService $mediaService,
         CampaignLifecycleService $lifecycle,
+        ?OutboundPacingService $pacing = null,
     ): void {
+        $pacing ??= app(OutboundPacingService::class);
         $campaign = Campaign::query()->with(['whatsappAccount', 'mediaAsset'])->find($this->campaignId);
         if ($campaign === null || $campaign->status !== Campaign::STATUS_RUNNING) {
             return;
@@ -48,6 +53,11 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
 
         $account = $campaign->whatsappAccount;
         if ($account === null) {
+            return;
+        }
+
+        // Respect scheduled cooldown / quiet-hours / hourly-wait timestamp
+        if ($campaign->next_dispatch_at !== null && $campaign->next_dispatch_at->greaterThan(CarbonImmutable::now('UTC'))) {
             return;
         }
 
@@ -61,12 +71,12 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
         $nextDelaySec = 0;
 
         try {
-            [$shouldChainNext, $nextDelaySec] = $this->processOneRecipient($campaign, $gateway, $mediaService, $lifecycle);
+            [$shouldChainNext, $nextDelaySec] = $this->processOneRecipient($campaign, $gateway, $mediaService, $lifecycle, $pacing);
         } finally {
             $lock->release();
         }
 
-        if ($shouldChainNext) {
+        if ($shouldChainNext && $nextDelaySec <= OutboundPacingService::INLINE_DELAY_THRESHOLD_SEC) {
             $pendingDispatch = self::dispatch($this->campaignId)->onQueue('broadcast');
             if ($nextDelaySec > 0) {
                 $pendingDispatch->delay(now()->addSeconds($nextDelaySec));
@@ -82,10 +92,44 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
         WahaGatewayInterface $gateway,
         PrivateMediaService $mediaService,
         CampaignLifecycleService $lifecycle,
+        OutboundPacingService $pacing,
     ): array {
         $freshCampaign = $campaign->fresh(['whatsappAccount', 'mediaAsset']);
         if ($freshCampaign === null || $freshCampaign->status !== Campaign::STATUS_RUNNING) {
             return [false, 0];
+        }
+
+        $nowUtc = CarbonImmutable::now('UTC');
+
+        if ($freshCampaign->next_dispatch_at !== null && $freshCampaign->next_dispatch_at->greaterThan($nowUtc)) {
+            return [false, 0];
+        }
+
+        $freshAccount = $freshCampaign->whatsappAccount;
+        if ($freshAccount !== null) {
+            [$processedSinceReset, $failedSinceReset] = $this->circuitBreakerCounts($freshCampaign);
+            $pacingDecision = $pacing->evaluateBeforeSend(
+                account: $freshAccount,
+                consecutiveFailures: (int) $freshCampaign->consecutive_failures,
+                totalProcessedSinceReset: $processedSinceReset,
+                totalFailedSinceReset: $failedSinceReset,
+                nowUtc: $nowUtc,
+            );
+
+            if ($pacingDecision->action === PacingPreCheckDecision::ACTION_PAUSE) {
+                $this->autoPauseCampaign($freshCampaign, (string) $pacingDecision->reason, $pacingDecision->statusNote, $nowUtc);
+
+                return [false, 0];
+            }
+
+            if ($pacingDecision->action === PacingPreCheckDecision::ACTION_DEFER) {
+                $freshCampaign->update([
+                    'next_dispatch_at' => $pacingDecision->nextDispatchAtUtc,
+                    'pacing_status_note' => $pacingDecision->statusNote,
+                ]);
+
+                return [false, 0];
+            }
         }
 
         // Atomic claim of 1 pending recipient (FOR UPDATE SKIP LOCKED on PostgreSQL)
@@ -195,6 +239,9 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
             // Increment attempt_count only when actually attempting WAHA send
             $recipient->increment('attempt_count');
 
+            $recipientContact = Contact::query()->find($recipient->contact_id);
+            $renderedBody = $this->renderPersonalizedMessage($guardCampaign, $recipientContact);
+
             // Call WAHA (single attempt, $tries = 1)
             try {
                 if ($guardCampaign->content_type === Campaign::CONTENT_IMAGE && $guardCampaign->mediaAsset !== null) {
@@ -204,14 +251,14 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
                         chatId: $recipient->target_chat_id_snapshot,
                         mimeType: $guardCampaign->mediaAsset->mime_type,
                         base64Data: $base64,
-                        caption: $guardCampaign->body_snapshot,
+                        caption: $renderedBody !== '' ? $renderedBody : null,
                         filename: $guardCampaign->mediaAsset->original_filename,
                     );
                 } else {
                     $result = $gateway->sendText(
                         sessionName: $guardAccount->waha_session_name,
                         chatId: $recipient->target_chat_id_snapshot,
-                        text: (string) $guardCampaign->body_snapshot,
+                        text: $renderedBody,
                     );
                 }
             } catch (WahaClientException $e) {
@@ -221,11 +268,7 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
                     'last_error' => mb_substr($e->getMessage(), 0, 500),
                 ]);
 
-                return $this->nextStepOrFinalize(
-                    $guardCampaign,
-                    $lifecycle,
-                    $this->randomPacingDelay($guardAccount->broadcast_delay_min_sec, $guardAccount->broadcast_delay_max_sec),
-                );
+                return $this->handleFailureAndScheduleNext($guardCampaign, $guardAccount, $lifecycle, $pacing);
             } catch (WahaAmbiguousTimeoutException $e) {
                 // R-02: Ambiguous timeout -> needs_review, NEVER auto-retry!
                 $recipient->update([
@@ -234,11 +277,7 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
                     'last_error' => mb_substr($e->getMessage(), 0, 500),
                 ]);
 
-                return $this->nextStepOrFinalize(
-                    $guardCampaign,
-                    $lifecycle,
-                    $this->randomPacingDelay($guardAccount->broadcast_delay_min_sec, $guardAccount->broadcast_delay_max_sec),
-                );
+                return $this->handleFailureAndScheduleNext($guardCampaign, $guardAccount, $lifecycle, $pacing);
             }
 
             // Persist submitted recipient + campaign message inside conversation lock (R-11 safe, WITHOUT bumping inbox!)
@@ -349,11 +388,136 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
                 });
             });
 
+            $postSendNow = CarbonImmutable::now('UTC');
+            $plan = $pacing->computePostSendDelay(
+                account: $guardAccount,
+                newBatchSentCount: ((int) $guardCampaign->batch_sent_count) + 1,
+                isMedia: $guardCampaign->content_type === Campaign::CONTENT_IMAGE,
+                nowUtc: $postSendNow,
+            );
+
+            $isLongDefer = $plan->delaySeconds > OutboundPacingService::INLINE_DELAY_THRESHOLD_SEC;
+
+            $guardCampaign->update([
+                'consecutive_failures' => 0,
+                'batch_sent_count' => $plan->nextBatchSentCount,
+                'next_dispatch_at' => $isLongDefer ? $plan->nextDispatchAtUtc : null,
+                'pacing_status_note' => $plan->statusNote,
+            ]);
+
             return $this->nextStepOrFinalize(
                 $guardCampaign,
                 $lifecycle,
-                $this->randomPacingDelay($guardAccount->broadcast_delay_min_sec, $guardAccount->broadcast_delay_max_sec),
+                $plan->delaySeconds,
             );
+    }
+
+    /**
+     * @return array{0: bool, 1: int}
+     */
+    private function handleFailureAndScheduleNext(
+        Campaign $campaign,
+        \App\Models\WhatsappAccount $account,
+        CampaignLifecycleService $lifecycle,
+        OutboundPacingService $pacing,
+    ): array {
+        $nowUtc = CarbonImmutable::now('UTC');
+        $newConsecutive = ((int) $campaign->consecutive_failures) + 1;
+        $campaign->update(['consecutive_failures' => $newConsecutive]);
+
+        [$processedSinceReset, $failedSinceReset] = $this->circuitBreakerCounts($campaign->fresh());
+        $decision = $pacing->evaluateBeforeSend(
+            account: $account,
+            consecutiveFailures: $newConsecutive,
+            totalProcessedSinceReset: $processedSinceReset,
+            totalFailedSinceReset: $failedSinceReset,
+            nowUtc: $nowUtc,
+        );
+
+        if ($decision->action === PacingPreCheckDecision::ACTION_PAUSE) {
+            $this->autoPauseCampaign($campaign->fresh(), (string) $decision->reason, $decision->statusNote, $nowUtc);
+
+            return [false, 0];
+        }
+
+        $plan = $pacing->computePostSendDelay(
+            account: $account,
+            newBatchSentCount: (int) $campaign->batch_sent_count,
+            isMedia: false,
+            nowUtc: $nowUtc,
+        );
+        $isLongDefer = $plan->delaySeconds > OutboundPacingService::INLINE_DELAY_THRESHOLD_SEC;
+
+        $campaign->update([
+            'next_dispatch_at' => $isLongDefer ? $plan->nextDispatchAtUtc : null,
+            'pacing_status_note' => $plan->statusNote,
+        ]);
+
+        return $this->nextStepOrFinalize($campaign, $lifecycle, $plan->delaySeconds);
+    }
+
+    /**
+     * @return array{0: int, 1: int} [processedSinceReset, failedSinceReset]
+     */
+    private function circuitBreakerCounts(Campaign $campaign): array
+    {
+        $query = $campaign->recipients()
+            ->whereIn('status', [
+                CampaignRecipient::STATUS_SUBMITTED,
+                CampaignRecipient::STATUS_CONFIRMED,
+                CampaignRecipient::STATUS_FAILED,
+                CampaignRecipient::STATUS_NEEDS_REVIEW,
+            ]);
+
+        if ($campaign->circuit_breaker_reset_at !== null) {
+            $query->where('updated_at', '>=', $campaign->circuit_breaker_reset_at);
+        }
+
+        $processed = (clone $query)->count();
+        $failed = (clone $query)
+            ->whereIn('status', [CampaignRecipient::STATUS_FAILED, CampaignRecipient::STATUS_NEEDS_REVIEW])
+            ->count();
+
+        return [$processed, $failed];
+    }
+
+    private function autoPauseCampaign(Campaign $campaign, string $reason, ?string $statusNote, CarbonImmutable $nowUtc): void
+    {
+        DB::transaction(function () use ($campaign, $reason, $statusNote, $nowUtc): void {
+            $campaign->update([
+                'status' => Campaign::STATUS_PAUSED,
+                'paused_reason' => $reason,
+                'pacing_status_note' => $statusNote,
+                'next_dispatch_at' => null,
+            ]);
+
+            $campaign->recipients()
+                ->where('status', CampaignRecipient::STATUS_PENDING)
+                ->update([
+                    'status' => CampaignRecipient::STATUS_PAUSED,
+                    'updated_at' => $nowUtc,
+                ]);
+        });
+    }
+
+    private function renderPersonalizedMessage(Campaign $campaign, ?Contact $contact): string
+    {
+        $raw = (string) ($campaign->body_snapshot ?? '');
+        if ($raw === '') {
+            return '';
+        }
+
+        $name = ($contact !== null && is_string($contact->display_name) && trim($contact->display_name) !== '')
+            ? trim($contact->display_name)
+            : 'Kak';
+
+        $rendered = preg_replace('/\{nama\}/i', $name, $raw) ?? $raw;
+
+        if ($campaign->append_opt_out_footer && preg_match('/\bstop\b/i', $rendered) !== 1) {
+            $rendered = rtrim($rendered)."\n\n_Balas STOP jika tidak ingin menerima info promo lagi._";
+        }
+
+        return $rendered;
     }
 
     /**
@@ -371,6 +535,10 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
             ->exists();
 
         if (! $hasMorePending) {
+            $fresh->update([
+                'next_dispatch_at' => null,
+                'pacing_status_note' => null,
+            ]);
             $lifecycle->recalculateStatus($fresh);
 
             return [false, 0];
@@ -394,13 +562,5 @@ class ProcessCampaignNextRecipientJob implements ShouldQueue
                 'last_error' => mb_substr($exception->getMessage(), 0, 500),
                 'updated_at' => now('UTC'),
             ]);
-    }
-
-    private function randomPacingDelay(?int $minSec, ?int $maxSec): int
-    {
-        $min = max(1, (int) ($minSec ?? 4));
-        $max = max($min, (int) ($maxSec ?? 12));
-
-        return random_int($min, $max);
     }
 }

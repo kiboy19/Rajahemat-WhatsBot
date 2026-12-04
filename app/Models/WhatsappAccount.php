@@ -16,6 +16,45 @@ class WhatsappAccount extends Model
     public const STATUS_IDENTITY_MISMATCH = 'identity_mismatch';
     public const STATUS_FAILED = 'failed';
 
+    public const PACING_PRESET_RECOVERY = [
+        'broadcast_delay_min_sec' => 45,
+        'broadcast_delay_max_sec' => 90,
+        'broadcast_batch_size' => 10,
+        'broadcast_batch_cooldown_min_sec' => 900,
+        'broadcast_batch_cooldown_max_sec' => 1200,
+        'broadcast_hourly_limit' => 20,
+        'broadcast_daily_limit' => 50,
+        'broadcast_window_start' => '08:00:00',
+        'broadcast_window_end' => '20:00:00',
+        'broadcast_circuit_breaker_threshold' => 3,
+    ];
+
+    public const PACING_PRESET_NORMAL = [
+        'broadcast_delay_min_sec' => 30,
+        'broadcast_delay_max_sec' => 60,
+        'broadcast_batch_size' => 15,
+        'broadcast_batch_cooldown_min_sec' => 600,
+        'broadcast_batch_cooldown_max_sec' => 900,
+        'broadcast_hourly_limit' => 30,
+        'broadcast_daily_limit' => 100,
+        'broadcast_window_start' => '08:00:00',
+        'broadcast_window_end' => '20:30:00',
+        'broadcast_circuit_breaker_threshold' => 3,
+    ];
+
+    protected $attributes = [
+        'broadcast_delay_min_sec' => 30,
+        'broadcast_delay_max_sec' => 60,
+        'broadcast_batch_size' => 15,
+        'broadcast_batch_cooldown_min_sec' => 600,
+        'broadcast_batch_cooldown_max_sec' => 900,
+        'broadcast_hourly_limit' => 30,
+        'broadcast_daily_limit' => 100,
+        'broadcast_window_start' => '08:00:00',
+        'broadcast_window_end' => '20:30:00',
+        'broadcast_circuit_breaker_threshold' => 3,
+    ];
+
     protected $fillable = [
         'label',
         'waha_session_name',
@@ -32,6 +71,14 @@ class WhatsappAccount extends Model
         'fallback_repeat_limit',
         'broadcast_delay_min_sec',
         'broadcast_delay_max_sec',
+        'broadcast_batch_size',
+        'broadcast_batch_cooldown_min_sec',
+        'broadcast_batch_cooldown_max_sec',
+        'broadcast_hourly_limit',
+        'broadcast_daily_limit',
+        'broadcast_window_start',
+        'broadcast_window_end',
+        'broadcast_circuit_breaker_threshold',
         'active_config_snapshot_id',
         'last_seen_at',
     ];
@@ -44,6 +91,12 @@ class WhatsappAccount extends Model
             'fallback_repeat_limit' => 'integer',
             'broadcast_delay_min_sec' => 'integer',
             'broadcast_delay_max_sec' => 'integer',
+            'broadcast_batch_size' => 'integer',
+            'broadcast_batch_cooldown_min_sec' => 'integer',
+            'broadcast_batch_cooldown_max_sec' => 'integer',
+            'broadcast_hourly_limit' => 'integer',
+            'broadcast_daily_limit' => 'integer',
+            'broadcast_circuit_breaker_threshold' => 'integer',
             'last_seen_at' => 'immutable_datetime',
         ];
     }
