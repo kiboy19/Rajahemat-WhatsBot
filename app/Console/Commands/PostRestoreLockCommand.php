@@ -5,10 +5,14 @@ namespace App\Console\Commands;
 use App\Models\AuditLog;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
+use App\Models\GroupForwardDelivery;
+use App\Models\GroupForwardJob;
+use App\Models\GroupForwardRun;
 use App\Models\WhatsappAccount;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class PostRestoreLockCommand extends Command
 {
@@ -33,12 +37,23 @@ class PostRestoreLockCommand extends Command
                 ->count()
             : 0;
 
+        $pendingGroupRunCount = Schema::hasTable('group_forward_runs')
+            ? GroupForwardRun::query()
+                ->whereIn('status', [
+                    GroupForwardRun::STATUS_RUNNING,
+                    GroupForwardRun::STATUS_QUEUED,
+                    GroupForwardRun::STATUS_SCHEDULED,
+                ])
+                ->count()
+            : 0;
+
         if ($dryRun) {
             $this->info(sprintf(
-                '[DRY RUN] Would lock %d account(s), pause %d active/queued campaign(s), and pause %d pending recipient(s).',
+                '[DRY RUN] Would lock %d account(s), pause %d active/queued campaign(s), pause %d pending recipient(s), and pause %d active/scheduled group forward run(s).',
                 $accountCount,
                 count($activeCampaignIds),
                 $pendingRecipientCount,
+                $pendingGroupRunCount,
             ));
 
             return self::SUCCESS;
@@ -76,12 +91,51 @@ class PostRestoreLockCommand extends Command
                     ]);
             }
 
+            $pausedGroupRuns = 0;
+            if (Schema::hasTable('group_forward_runs')) {
+                $groupRunIds = GroupForwardRun::query()
+                    ->whereIn('status', [
+                        GroupForwardRun::STATUS_RUNNING,
+                        GroupForwardRun::STATUS_QUEUED,
+                        GroupForwardRun::STATUS_SCHEDULED,
+                    ])
+                    ->pluck('id')
+                    ->all();
+
+                if ($groupRunIds !== []) {
+                    $pausedGroupRuns = GroupForwardRun::query()
+                        ->whereIn('id', $groupRunIds)
+                        ->update([
+                            'status' => GroupForwardRun::STATUS_PAUSED,
+                            'paused_reason' => 'post_restore_lock',
+                            'next_dispatch_at' => null,
+                            'updated_at' => $now,
+                        ]);
+
+                    GroupForwardDelivery::query()
+                        ->whereIn('group_forward_run_id', $groupRunIds)
+                        ->where('status', GroupForwardDelivery::STATUS_PENDING)
+                        ->update([
+                            'status' => GroupForwardDelivery::STATUS_PAUSED,
+                            'updated_at' => $now,
+                        ]);
+
+                    GroupForwardJob::query()
+                        ->where('status', GroupForwardJob::STATUS_ACTIVE)
+                        ->update([
+                            'status' => GroupForwardJob::STATUS_PAUSED,
+                            'updated_at' => $now,
+                        ]);
+                }
+            }
+
             AuditLog::create([
                 'action' => 'system.post_restore_lock',
                 'metadata' => [
                     'locked_accounts' => $lockedAccounts,
                     'paused_campaigns' => $pausedCampaigns,
                     'paused_recipients' => $pausedRecipients,
+                    'paused_group_runs' => $pausedGroupRuns,
                 ],
                 'created_at' => $now,
             ]);
@@ -90,14 +144,16 @@ class PostRestoreLockCommand extends Command
                 'locked_accounts' => $lockedAccounts,
                 'paused_campaigns' => $pausedCampaigns,
                 'paused_recipients' => $pausedRecipients,
+                'paused_group_runs' => $pausedGroupRuns,
             ];
         });
 
         $this->info(sprintf(
-            'Post-restore lock applied: accounts_locked=%d campaigns_paused=%d recipients_paused=%d',
+            'Post-restore lock applied: accounts_locked=%d campaigns_paused=%d recipients_paused=%d group_runs_paused=%d',
             $stats['locked_accounts'],
             $stats['paused_campaigns'],
             $stats['paused_recipients'],
+            $stats['paused_group_runs'],
         ));
 
         return self::SUCCESS;

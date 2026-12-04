@@ -15,6 +15,10 @@ Schedule::command('campaigns:tick')
     ->everyMinute()
     ->withoutOverlapping();
 
+Schedule::command('forwarding:tick')
+    ->everyMinute()
+    ->withoutOverlapping();
+
 Schedule::command('waha:sync-health')
     ->everyFiveMinutes()
     ->withoutOverlapping();

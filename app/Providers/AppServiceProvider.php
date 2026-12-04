@@ -6,6 +6,7 @@ use App\Domains\Automation\Contracts\OptOutCommandHandlerInterface;
 use App\Domains\Contacts\Services\ConsentOptOutCommandHandler;
 use App\Domains\Waha\Contracts\WahaContactDirectoryInterface;
 use App\Domains\Waha\Contracts\WahaGatewayInterface;
+use App\Domains\Waha\Contracts\WahaGroupGatewayInterface;
 use App\Domains\Waha\Services\WahaHttpClient;
 use Illuminate\Support\ServiceProvider;
 
@@ -27,6 +28,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->app->bind(WahaGatewayInterface::class, WahaHttpClient::class);
         $this->app->bind(WahaContactDirectoryInterface::class, WahaHttpClient::class);
+        $this->app->bind(WahaGroupGatewayInterface::class, WahaHttpClient::class);
 
         $this->app->bind(OptOutCommandHandlerInterface::class, ConsentOptOutCommandHandler::class);
     }

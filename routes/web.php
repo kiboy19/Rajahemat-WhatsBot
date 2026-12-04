@@ -4,6 +4,7 @@ use App\Domains\Automation\Http\Controllers\BotConfigController;
 use App\Domains\Campaigns\Http\Controllers\CampaignController;
 use App\Domains\Catalog\Http\Controllers\CatalogController;
 use App\Domains\Contacts\Http\Controllers\ContactController;
+use App\Domains\GroupForwarding\Http\Controllers\GroupForwardController;
 use App\Domains\Inbox\Http\Controllers\InboxController;
 use App\Domains\Media\Http\Controllers\MediaController;
 use App\Domains\System\Http\Controllers\AuditLogController;
@@ -98,4 +99,26 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::get('/health', [SystemHealthController::class, 'index'])->name('health.index');
     Route::post('/health/sync-sessions', [SystemHealthController::class, 'syncSessions'])->name('health.sync-sessions');
     Route::get('/audit-logs', [AuditLogController::class, 'index'])->name('audit-logs.index');
+
+    Route::get('/group-forwards', [GroupForwardController::class, 'index'])->name('group-forwards.index');
+    Route::post('/group-forwards/sync-groups', [GroupForwardController::class, 'syncGroups'])
+        ->middleware('throttle:10,1')
+        ->name('group-forwards.sync-groups');
+    Route::patch('/group-forwards/groups/{group}/tags', [GroupForwardController::class, 'updateGroupTags'])
+        ->name('group-forwards.groups.tags');
+    Route::get('/group-forwards/source-chats', [GroupForwardController::class, 'sourceChats'])
+        ->name('group-forwards.source-chats');
+    Route::get('/group-forwards/source-messages', [GroupForwardController::class, 'sourceMessages'])
+        ->name('group-forwards.source-messages');
+    Route::get('/group-forwards/create', [GroupForwardController::class, 'create'])->name('group-forwards.create');
+    Route::post('/group-forwards', [GroupForwardController::class, 'store'])->name('group-forwards.store');
+    Route::get('/group-forwards/{job}', [GroupForwardController::class, 'show'])->name('group-forwards.show');
+    Route::post('/group-forwards/{job}/pause', [GroupForwardController::class, 'pauseJob'])->name('group-forwards.pause');
+    Route::post('/group-forwards/{job}/resume', [GroupForwardController::class, 'resumeJob'])->name('group-forwards.resume');
+    Route::post('/group-forwards/{job}/cancel', [GroupForwardController::class, 'cancelJob'])->name('group-forwards.cancel');
+    Route::post('/group-forwards/{job}/runs/{run}/pause', [GroupForwardController::class, 'pauseRun'])->name('group-forwards.runs.pause');
+    Route::post('/group-forwards/{job}/runs/{run}/resume', [GroupForwardController::class, 'resumeRun'])->name('group-forwards.runs.resume');
+    Route::post('/group-forwards/{job}/runs/{run}/cancel', [GroupForwardController::class, 'cancelRun'])->name('group-forwards.runs.cancel');
+    Route::post('/group-forwards/{job}/runs/{run}/retry-failed', [GroupForwardController::class, 'retryFailedRun'])->name('group-forwards.runs.retry-failed');
+    Route::post('/group-forwards/{job}/deliveries/{delivery}/resolve', [GroupForwardController::class, 'resolveDelivery'])->name('group-forwards.deliveries.resolve');
 });
