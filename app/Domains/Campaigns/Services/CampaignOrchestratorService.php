@@ -3,6 +3,7 @@
 namespace App\Domains\Campaigns\Services;
 
 use App\Domains\Campaigns\Jobs\ProcessCampaignNextRecipientJob;
+use App\Domains\Outbound\Services\OutboundPacingService;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
 use App\Models\WhatsappAccount;
@@ -14,6 +15,7 @@ class CampaignOrchestratorService
 {
     public function __construct(
         private readonly CampaignLifecycleService $lifecycle,
+        private readonly OutboundPacingService $pacing,
     ) {}
 
     /**
@@ -51,12 +53,7 @@ class CampaignOrchestratorService
                 return null;
             }
 
-            $hasRunning = Campaign::query()
-                ->where('whatsapp_account_id', $lockedAccount->id)
-                ->where('status', Campaign::STATUS_RUNNING)
-                ->exists();
-
-            if ($hasRunning) {
+            if ($this->pacing->hasActiveRunningJobOnAccount($lockedAccount->id)) {
                 return null;
             }
 
@@ -208,9 +205,6 @@ class CampaignOrchestratorService
         $runningCampaigns = Campaign::query()
             ->with('whatsappAccount')
             ->where('status', Campaign::STATUS_RUNNING)
-            ->where(function ($q) use ($stallCutoff): void {
-                $q->whereNull('started_at')->orWhere('started_at', '<=', $stallCutoff);
-            })
             ->get();
 
         $rekicked = 0;
@@ -220,22 +214,36 @@ class CampaignOrchestratorService
                 continue;
             }
 
+            // Strictly respect deferred cooldown / quiet-hours / hourly-quota timestamp
+            if ($campaign->next_dispatch_at !== null && $campaign->next_dispatch_at->greaterThan($now)) {
+                continue;
+            }
+
             $pendingExists = $campaign->recipients()
                 ->where('status', CampaignRecipient::STATUS_PENDING)
                 ->exists();
 
             if (! $pendingExists) {
+                $campaign->update(['next_dispatch_at' => null, 'pacing_status_note' => null]);
                 $this->lifecycle->recalculateStatus($campaign);
                 continue;
             }
 
-            $recentActivity = $campaign->recipients()
-                ->whereNotNull('claimed_at')
-                ->where('claimed_at', '>', $stallCutoff)
-                ->exists();
+            $isDueFromDefer = $campaign->next_dispatch_at !== null && $campaign->next_dispatch_at->lessThanOrEqualTo($now);
 
-            if ($recentActivity) {
-                continue;
+            if (! $isDueFromDefer) {
+                if ($campaign->started_at !== null && $campaign->started_at->greaterThan($stallCutoff)) {
+                    continue;
+                }
+
+                $recentActivity = $campaign->recipients()
+                    ->whereNotNull('claimed_at')
+                    ->where('claimed_at', '>', $stallCutoff)
+                    ->exists();
+
+                if ($recentActivity) {
+                    continue;
+                }
             }
 
             // Probe whether broadcast session lock is currently held

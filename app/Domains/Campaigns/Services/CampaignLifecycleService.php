@@ -32,7 +32,7 @@ class CampaignLifecycleService
     }
 
     /**
-     * @param  array{tags?: list<string>, contact_ids?: list<int>, all_opted_in?: bool}  $filter
+     * @param  array{tags?: list<string>, contact_ids?: list<int>, all_opted_in?: bool, warm_days?: ?int, frequency_cap_days?: ?int}  $filter
      * @return Collection<int, Contact>
      */
     public function resolveEligibleAudience(WhatsappAccount $account, array $filter): Collection
@@ -48,17 +48,44 @@ class CampaignLifecycleService
         )));
 
         $allOptedIn = (bool) ($filter['all_opted_in'] ?? ($tags === [] && $contactIds === []));
+        $warmDays = isset($filter['warm_days']) && is_numeric($filter['warm_days']) && (int) $filter['warm_days'] > 0
+            ? min(365, (int) $filter['warm_days'])
+            : null;
+        $frequencyCapDays = isset($filter['frequency_cap_days']) && is_numeric($filter['frequency_cap_days']) && (int) $filter['frequency_cap_days'] > 0
+            ? min(365, (int) $filter['frequency_cap_days'])
+            : null;
 
-        $optedInContacts = Contact::query()
+        $query = Contact::query()
             ->where('whatsapp_account_id', $account->id)
             ->whereNotNull('external_chat_id')
             ->where('external_chat_id', '!=', '')
             ->whereHas('consent', static function ($q) use ($account): void {
                 $q->where('whatsapp_account_id', $account->id)
                     ->where('status', ContactConsent::STATUS_OPTED_IN);
-            })
-            ->orderBy('id')
-            ->get();
+            });
+
+        if ($warmDays !== null) {
+            $query->whereNotNull('last_inbound_at')
+                ->where('last_inbound_at', '>=', CarbonImmutable::now('UTC')->subDays($warmDays));
+        }
+
+        if ($frequencyCapDays !== null) {
+            $capCutoff = CarbonImmutable::now('UTC')->subDays($frequencyCapDays);
+            $recentlySentContactIds = CampaignRecipient::query()
+                ->whereNotNull('submitted_at')
+                ->where('submitted_at', '>=', $capCutoff)
+                ->whereIn('status', [CampaignRecipient::STATUS_SUBMITTED, CampaignRecipient::STATUS_CONFIRMED])
+                ->whereHas('campaign', static fn ($q) => $q->where('whatsapp_account_id', $account->id))
+                ->pluck('contact_id')
+                ->unique()
+                ->all();
+
+            if ($recentlySentContactIds !== []) {
+                $query->whereNotIn('id', $recentlySentContactIds);
+            }
+        }
+
+        $optedInContacts = $query->orderBy('id')->get();
 
         if ($allOptedIn && $tags === [] && $contactIds === []) {
             return $optedInContacts->values();
@@ -126,6 +153,7 @@ class CampaignLifecycleService
             'body_snapshot' => $body !== '' ? $body : null,
             'media_asset_id' => $mediaAsset?->id,
             'content_fingerprint' => $fingerprint,
+            'append_opt_out_footer' => (bool) ($input['append_opt_out_footer'] ?? true),
             'audience_filter_snapshot' => $input['audience_filter_snapshot'] ?? [],
             'created_by_user_id' => $actor->id,
             'total_recipients' => 0,
@@ -148,7 +176,7 @@ class CampaignLifecycleService
 
         $effectiveStart = $scheduledAtUtc ?? $nowUtc;
 
-        $resolvedExpiresAt = $expiresAtUtc ?? $effectiveStart->addHours(24);
+        $resolvedExpiresAt = $expiresAtUtc ?? $effectiveStart->addHours(72);
         if (! $resolvedExpiresAt->greaterThan($nowUtc) || ! $resolvedExpiresAt->greaterThan($effectiveStart)) {
             throw ValidationException::withMessages([
                 'expires_at' => 'Waktu kedaluwarsa (expires_at) harus lebih besar dari waktu sekarang dan jadwal kirim.',
@@ -299,6 +327,10 @@ class CampaignLifecycleService
             $locked->update([
                 'status' => Campaign::STATUS_QUEUED,
                 'paused_reason' => null,
+                'pacing_status_note' => null,
+                'next_dispatch_at' => null,
+                'consecutive_failures' => 0,
+                'circuit_breaker_reset_at' => $nowUtc,
             ]);
 
             AuditLog::create([
