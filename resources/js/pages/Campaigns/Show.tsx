@@ -131,8 +131,9 @@ export default function CampaignsShow({
             <Head title={`Kampanye — ${campaign.name}`} />
 
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <Link href="/campaigns" className="text-slate-500 hover:text-slate-900 underline">
-                    &larr; Kembali ke Daftar Kampanye
+                <Link href="/campaigns" className="royale-btn-soft py-1.5 px-3 text-xs">
+                    <i className="fa-solid fa-arrow-left" aria-hidden="true" />
+                    Kembali ke Daftar Kampanye
                 </Link>
                 <div className="flex flex-wrap items-center gap-2">
                     {['queued', 'running'].includes(campaign.status) && (
@@ -140,8 +141,9 @@ export default function CampaignsShow({
                             type="button"
                             disabled={busy}
                             onClick={() => postAction(`/campaigns/${campaign.id}/pause`)}
-                            className="px-3 py-1.5 rounded-lg bg-amber-500 text-white font-semibold hover:bg-amber-600 disabled:opacity-50"
+                            className="royale-btn-gold py-1.5 px-3.5 text-xs"
                         >
+                            <i className="fa-solid fa-pause" aria-hidden="true" />
                             Jeda Kampanye
                         </button>
                     )}
@@ -150,8 +152,9 @@ export default function CampaignsShow({
                             type="button"
                             disabled={busy}
                             onClick={() => postAction(`/campaigns/${campaign.id}/resume`)}
-                            className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 disabled:opacity-50"
+                            className="royale-btn-emerald py-1.5 px-3.5 text-xs"
                         >
+                            <i className="fa-solid fa-play" aria-hidden="true" />
                             Lanjutkan Kampanye
                         </button>
                     )}
@@ -164,8 +167,9 @@ export default function CampaignsShow({
                                     postAction(`/campaigns/${campaign.id}/cancel`);
                                 }
                             }}
-                            className="px-3 py-1.5 rounded-lg border border-rose-300 text-rose-700 font-semibold hover:bg-rose-50 disabled:opacity-50"
+                            className="royale-btn-danger py-1.5 px-3.5 text-xs"
                         >
+                            <i className="fa-solid fa-ban" aria-hidden="true" />
                             Batalkan Kampanye
                         </button>
                     )}
@@ -181,7 +185,7 @@ export default function CampaignsShow({
             )}
 
             {/* Campaign Header & Snapshot */}
-            <section className="bg-white rounded-xl border border-slate-200 p-5 mb-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <section className="royale-card-lg p-5 mb-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
                 <div className="lg:col-span-7 space-y-2 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="px-2.5 py-0.5 rounded-full bg-slate-900 text-white font-semibold">
@@ -361,7 +365,7 @@ export default function CampaignsShow({
             </div>
 
             {/* Recipients Table + needs_review Reconciliation */}
-            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            <div className="royale-card-lg overflow-x-auto">
                 <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
                         <tr>

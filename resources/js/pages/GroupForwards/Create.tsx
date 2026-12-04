@@ -314,14 +314,18 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
             <Head title="Buat Forward Grup" />
 
             <div className="mb-4">
-                <Link href="/group-forwards" className="text-xs text-slate-500 hover:text-slate-900 underline">
-                    &larr; Kembali ke Forward Grup
+                <Link href="/group-forwards" className="royale-btn-soft py-1.5 px-3 text-xs">
+                    <i className="fa-solid fa-arrow-left" aria-hidden="true" />
+                    Kembali ke Forward Grup
                 </Link>
             </div>
 
             {allErrors.length > 0 && (
-                <div className="mb-4 rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 space-y-1">
-                    <div className="font-semibold">Validasi Gagal:</div>
+                <div className="mb-4 rounded-2xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 space-y-1">
+                    <div className="font-bold flex items-center gap-1.5">
+                        <i className="fa-solid fa-circle-exclamation" aria-hidden="true" />
+                        Validasi Gagal:
+                    </div>
                     <ul className="list-disc list-inside">
                         {allErrors.map((err, i) => (
                             <li key={i}>{err}</li>
@@ -331,13 +335,13 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
             )}
 
             {/* Stepper */}
-            <div className="grid grid-cols-4 gap-2 mb-5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
                 {[
-                    [1, '1. Pesan Sumber'],
-                    [2, '2. Grup Tujuan'],
-                    [3, '3. Jadwal Kirim'],
-                    [4, '4. Konfirmasi'],
-                ].map(([num, label]) => {
+                    [1, '1. Pesan Sumber', 'fa-regular fa-message'],
+                    [2, '2. Grup Tujuan', 'fa-solid fa-users-rectangle'],
+                    [3, '3. Jadwal Kirim', 'fa-regular fa-calendar-days'],
+                    [4, '4. Konfirmasi', 'fa-solid fa-circle-check'],
+                ].map(([num, label, icon]) => {
                     const target = num as 1 | 2 | 3 | 4;
                     const allowed = canJumpToStep(target);
                     return (
@@ -346,19 +350,20 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
                             type="button"
                             disabled={!allowed}
                             onClick={() => allowed && setStep(target)}
-                            className={`rounded-lg border px-3 py-2 text-xs font-semibold text-left disabled:opacity-45 disabled:cursor-not-allowed ${
+                            className={`rounded-2xl border px-3.5 py-2.5 text-xs font-bold text-left flex items-center gap-2 transition-all disabled:opacity-45 disabled:cursor-not-allowed ${
                                 step === num
-                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                                    : 'border-slate-200 bg-white text-slate-500'
+                                    ? 'border-indigo-700 bg-indigo-700 text-white shadow-[0_4px_12px_rgba(67,56,202,0.22)]'
+                                    : 'border-[#E2E7F5] bg-white text-[#515678] hover:bg-indigo-50/50'
                             }`}
                         >
-                            {label}
+                            <i className={icon as string} aria-hidden="true" />
+                            <span>{label}</span>
                         </button>
                     );
                 })}
             </div>
 
-            <form onSubmit={submit} className="bg-white rounded-xl border border-slate-200 p-5 space-y-5">
+            <form onSubmit={submit} className="royale-card-lg p-5 sm:p-6 space-y-5">
                 {step === 1 && (
                     <div className="space-y-4">
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

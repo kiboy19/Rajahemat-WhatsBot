@@ -124,24 +124,25 @@ export default function GroupForwardsIndex({ accounts, jobs, groups, selectedAcc
             <Head title="Forward Grup" />
 
             <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-                <div>
-                    <p className="text-xs text-slate-500">
-                        Teruskan pesan dari Inbox atau Chat/Grup WAHA ke grup yang sudah diikuti dengan pacing 5 lapis &amp; multi-jadwal.
-                    </p>
-                </div>
-                <Link
-                    href="/group-forwards/create"
-                    className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
-                >
-                    + Buat Jadwal Forward Grup
+                <p className="text-xs sm:text-sm text-[#515678]">
+                    Teruskan pesan dari Inbox atau Chat/Grup WAHA ke grup yang sudah diikuti dengan Pacing 5 Lapis &amp; multi-jadwal.
+                </p>
+                <Link href="/group-forwards/create" className="royale-btn-primary">
+                    <i className="fa-solid fa-plus" aria-hidden="true" />
+                    <span>Buat Jadwal Forward Grup</span>
                 </Link>
             </div>
 
             {/* Jobs List */}
-            <section className="bg-white rounded-xl border border-slate-200 overflow-x-auto mb-6">
-                <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-slate-900">Daftar Tugas Forward Grup</h2>
-                    <span className="text-xs text-slate-500">{jobs.length} tugas</span>
+            <section className="royale-card-lg overflow-x-auto mb-6">
+                <div className="px-5 py-3.5 border-b border-[#E2E7F5] flex items-center justify-between">
+                    <h2 className="font-display text-sm font-bold text-[#14162E] flex items-center gap-2">
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 text-xs">
+                            <i className="fa-solid fa-share-from-square" aria-hidden="true" />
+                        </span>
+                        Daftar Tugas Forward Grup
+                    </h2>
+                    <span className="royale-badge bg-indigo-50 text-indigo-700">{jobs.length} tugas</span>
                 </div>
                 <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
@@ -208,11 +209,16 @@ export default function GroupForwardsIndex({ accounts, jobs, groups, selectedAcc
             </section>
 
             {/* Synced Groups Directory & Presets */}
-            <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+            <section className="royale-card-lg p-5 space-y-4">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                     <div>
-                        <h2 className="text-sm font-semibold text-slate-900">Daftar Grup WhatsApp &amp; Label Preset</h2>
-                        <p className="text-xs text-slate-500 mt-0.5">
+                        <h2 className="font-display text-sm font-bold text-[#14162E] flex items-center gap-2">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600 text-xs">
+                                <i className="fa-solid fa-users-rectangle" aria-hidden="true" />
+                            </span>
+                            Daftar Grup WhatsApp &amp; Label Preset
+                        </h2>
+                        <p className="text-xs text-[#515678] mt-0.5">
                             Tarik daftar grup yang diikuti akun WA Anda lalu beri label (mis. <code className="font-mono">promo-utama</code>,{' '}
                             <code className="font-mono">reseller</code>) supaya mudah dipilih saat menjadwalkan.
                         </p>

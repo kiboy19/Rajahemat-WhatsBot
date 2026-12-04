@@ -174,28 +174,35 @@ export function WahaSyncModal({
     };
 
     return (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-[#14162E]/50 backdrop-blur-xs flex items-center justify-center p-4 z-50">
             <form
                 onSubmit={handleSubmit}
-                className="bg-white rounded-xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
+                className="bg-white rounded-[22px] border border-[#E2E7F5] max-w-4xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden"
             >
                 {/* Header */}
-                <div className="px-5 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
-                    <div>
-                        <h3 className="text-sm font-semibold text-slate-900">
-                            Pratinjau &amp; Pilih Kontak WhatsApp — {preview.account_label}
-                        </h3>
-                        <p className="text-xs text-slate-500 mt-0.5">
-                            Buang centang nomor pribadi/keluarga sebelum menyimpan. Kontak <strong>Opt-Out</strong> tetap terkunci aman.
-                        </p>
+                <div className="px-6 py-4 border-b border-[#E2E7F5] flex items-start justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                        <span className="royale-icon-tile bg-indigo-50 text-indigo-700">
+                            <i className="fa-brands fa-whatsapp" aria-hidden="true" />
+                        </span>
+                        <div>
+                            <h3 className="font-display text-base font-bold text-[#14162E]">
+                                Pratinjau &amp; Pilih Kontak WhatsApp — {preview.account_label}
+                            </h3>
+                            <p className="text-xs text-[#515678] mt-0.5">
+                                Buang centang nomor pribadi/keluarga sebelum menyimpan. Kontak <strong>Opt-Out</strong>{' '}
+                                tetap terkunci aman.
+                            </p>
+                        </div>
                     </div>
                     <button
                         type="button"
                         disabled={submitting}
                         onClick={onClose}
-                        className="text-xs text-slate-500 hover:text-slate-900 underline"
+                        aria-label="Tutup pratinjau"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-[#7C82A1] hover:bg-[#F3F5FB] hover:text-[#14162E]"
                     >
-                        Tutup
+                        <i className="fa-solid fa-xmark" aria-hidden="true" />
                     </button>
                 </div>
 
@@ -440,11 +447,17 @@ export function WahaSyncModal({
                             <button
                                 type="submit"
                                 disabled={selectedKeys.size === 0 || submitting}
-                                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
+                                className="royale-btn-primary text-xs"
                             >
-                                {submitting
-                                    ? 'Menyimpan...'
-                                    : `Simpan ${selectedKeys.size} Kontak Terpilih`}
+                                <i
+                                    className={submitting ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-check'}
+                                    aria-hidden="true"
+                                />
+                                <span>
+                                    {submitting
+                                        ? 'Menyimpan...'
+                                        : `Simpan ${selectedKeys.size} Kontak Terpilih`}
+                                </span>
                             </button>
                         </div>
                     </div>

@@ -21,6 +21,26 @@ interface CatalogPageProps {
     items: CatalogItemRow[];
 }
 
+function getCategoryIcon(category: string): { icon: string; tile: string } {
+    const c = category.toLowerCase();
+    if (c.includes('instagram') || c.includes('ig')) {
+        return { icon: 'fa-brands fa-instagram', tile: 'bg-rose-50 text-rose-600' };
+    }
+    if (c.includes('tiktok')) {
+        return { icon: 'fa-brands fa-tiktok', tile: 'bg-slate-900 text-white' };
+    }
+    if (c.includes('youtube')) {
+        return { icon: 'fa-brands fa-youtube', tile: 'bg-rose-50 text-rose-600' };
+    }
+    if (c.includes('facebook') || c.includes('fb')) {
+        return { icon: 'fa-brands fa-facebook', tile: 'bg-sky-50 text-sky-600' };
+    }
+    if (c.includes('chatgpt') || c.includes('ai') || c.includes('premium') || c.includes('aplikasi')) {
+        return { icon: 'fa-solid fa-crown', tile: 'bg-amber-50 text-amber-600' };
+    }
+    return { icon: 'fa-solid fa-box-open', tile: 'bg-indigo-50 text-indigo-600' };
+}
+
 export default function CatalogIndex(props: CatalogPageProps) {
     return <CatalogIndexContent key={props.account.id} {...props} />;
 }
@@ -69,25 +89,36 @@ function CatalogIndexContent({ account, items }: CatalogPageProps) {
     };
 
     return (
-        <AppLayout title={`Katalog Produk (Live) — ${account.label}`}>
+        <AppLayout
+            title={`Katalog Produk Live — ${account.label}`}
+            subtitle="Perubahan item katalog langsung aktif dan dapat dikirim otomatis oleh bot WhatsApp."
+        >
             <Head title={`Katalog — ${account.label}`} />
 
-            <div className="mb-4 flex items-center justify-between text-xs">
-                <Link href={`/accounts/${account.id}/bot-config`} className="text-slate-600 hover:text-slate-900 underline">
-                    &larr; Kembali ke Konfigurasi Bot
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <Link
+                    href={`/accounts/${account.id}/bot-config`}
+                    className="royale-btn-soft py-1.5 px-3 text-xs"
+                >
+                    <i className="fa-solid fa-arrow-left" aria-hidden="true" />
+                    Kembali ke Konfigurasi Bot
                 </Link>
-                <span className="text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
-                    Perubahan produk langsung berlaku live di bot
+                <span className="royale-badge bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1">
+                    <i className="fa-solid fa-bolt" aria-hidden="true" />
+                    {items.filter((i) => i.is_active).length} dari {items.length} produk aktif live di bot
                 </span>
             </div>
 
-            <form onSubmit={submit} className="bg-white rounded-xl border border-slate-200 p-5 mb-6 space-y-3">
+            <form onSubmit={submit} className="royale-card-lg p-5 mb-6 space-y-3.5">
                 <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-semibold text-slate-900">
+                    <h2 className="font-display text-sm font-bold text-[#14162E] flex items-center gap-2">
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 text-xs">
+                            <i className={editingId !== null ? 'fa-solid fa-pen' : 'fa-solid fa-plus'} aria-hidden="true" />
+                        </span>
                         {editingId !== null ? `Edit Produk #${editingId}` : 'Tambah Produk ke Katalog'}
                     </h2>
                     {editingId !== null && (
-                        <button type="button" onClick={cancelEdit} className="text-xs text-slate-500 underline">
+                        <button type="button" onClick={cancelEdit} className="royale-btn-soft py-1 px-2.5 text-xs">
                             Batal Edit
                         </button>
                     )}
@@ -95,139 +126,179 @@ function CatalogIndexContent({ account, items }: CatalogPageProps) {
 
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                     <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Kategori</label>
+                        <label className="block text-xs font-semibold text-[#515678] mb-1">Kategori</label>
                         <input
                             type="text"
                             required
                             value={form.data.category}
                             onChange={(e) => form.setData('category', e.target.value)}
-                            placeholder="Contoh: Paket Hemat"
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            placeholder="Contoh: Aplikasi Premium"
+                            className="royale-input w-full"
                         />
                         {form.errors.category && <p className="text-xs text-rose-600 mt-1">{form.errors.category}</p>}
                     </div>
                     <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Nama Produk</label>
+                        <label className="block text-xs font-semibold text-[#515678] mb-1">Nama Produk</label>
                         <input
                             type="text"
                             required
                             value={form.data.name}
                             onChange={(e) => form.setData('name', e.target.value)}
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="royale-input w-full"
                         />
                         {form.errors.name && <p className="text-xs text-rose-600 mt-1">{form.errors.name}</p>}
                     </div>
                     <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Tautan Produk (Opsional https://)</label>
+                        <label className="block text-xs font-semibold text-[#515678] mb-1">
+                            Tautan Produk (Opsional https://)
+                        </label>
                         <input
                             type="url"
                             value={form.data.product_url}
                             onChange={(e) => form.setData('product_url', e.target.value)}
                             placeholder="https://rajahemat.id/..."
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="royale-input w-full"
                         />
-                        {form.errors.product_url && <p className="text-xs text-rose-600 mt-1">{form.errors.product_url}</p>}
+                        {form.errors.product_url && (
+                            <p className="text-xs text-rose-600 mt-1">{form.errors.product_url}</p>
+                        )}
                     </div>
                     <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Urutan Tampil</label>
+                        <label className="block text-xs font-semibold text-[#515678] mb-1">Urutan Tampil</label>
                         <input
                             type="number"
                             min={0}
                             value={form.data.sort_order}
                             onChange={(e) => form.setData('sort_order', Number(e.target.value))}
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="royale-input w-full"
                         />
                     </div>
                 </div>
 
                 <div>
-                    <label className="block text-xs font-medium text-slate-600 mb-1">Deskripsi Singkat</label>
+                    <label className="block text-xs font-semibold text-[#515678] mb-1">Deskripsi Singkat</label>
                     <textarea
                         rows={2}
                         required
                         value={form.data.short_description}
                         onChange={(e) => form.setData('short_description', e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                        className="royale-input w-full"
                     />
                     {form.errors.short_description && (
                         <p className="text-xs text-rose-600 mt-1">{form.errors.short_description}</p>
                     )}
                 </div>
 
-                <button
-                    type="submit"
-                    disabled={form.processing}
-                    className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
-                >
-                    {editingId !== null ? 'Simpan Perubahan Produk' : 'Simpan Produk'}
+                <button type="submit" disabled={form.processing} className="royale-btn-primary">
+                    <i className="fa-solid fa-floppy-disk" aria-hidden="true" />
+                    <span>{editingId !== null ? 'Simpan Perubahan Produk' : 'Simpan Produk'}</span>
                 </button>
             </form>
 
-            <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
-                {items.length === 0 ? (
-                    <p className="p-6 text-center text-xs text-slate-400">Belum ada produk katalog untuk nomor ini.</p>
-                ) : (
-                    items.map((item) => (
-                        <div key={item.id} className="p-4 flex items-start justify-between gap-4">
-                            <div>
-                                <div className="flex items-center gap-2">
-                                    <span className="px-2 py-0.5 rounded bg-slate-100 text-[11px] font-medium text-slate-700">
-                                        {item.category}
-                                    </span>
-                                    <h3 className="text-sm font-semibold text-slate-900">{item.name}</h3>
-                                    <span
-                                        className={`px-2 py-0.5 rounded text-[10px] font-medium ${
-                                            item.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
-                                        }`}
-                                    >
-                                        {item.is_active ? 'Aktif' : 'Nonaktif'}
-                                    </span>
+            {items.length === 0 ? (
+                <div className="royale-card-lg p-10 text-center text-xs text-[#7C82A1] space-y-2">
+                    <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-500 text-lg">
+                        <i className="fa-solid fa-store" aria-hidden="true" />
+                    </span>
+                    <p>Belum ada produk katalog untuk nomor ini.</p>
+                </div>
+            ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {items.map((item) => {
+                        const catVisual = getCategoryIcon(item.category);
+                        return (
+                            <div
+                                key={item.id}
+                                className="royale-card-lg p-5 flex flex-col justify-between gap-4 hover:border-indigo-200 transition-colors"
+                            >
+                                <div className="space-y-2.5">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className={`royale-icon-tile ${catVisual.tile}`}>
+                                            <i className={catVisual.icon} aria-hidden="true" />
+                                        </span>
+                                        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                                            <span className="royale-badge bg-indigo-50 text-indigo-700">
+                                                {item.category}
+                                            </span>
+                                            <span
+                                                className={`royale-badge ${
+                                                    item.is_active
+                                                        ? 'bg-emerald-50 text-emerald-700'
+                                                        : 'bg-slate-100 text-slate-600'
+                                                }`}
+                                            >
+                                                {item.is_active ? 'Aktif' : 'Nonaktif'}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <h3 className="font-display text-sm font-bold text-[#14162E]">{item.name}</h3>
+                                        <p className="text-xs text-[#515678] mt-1 whitespace-pre-line leading-relaxed">
+                                            {item.short_description}
+                                        </p>
+                                        {item.product_url && (
+                                            <a
+                                                href={item.product_url}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline mt-2 break-all"
+                                            >
+                                                <i className="fa-solid fa-link" aria-hidden="true" />
+                                                {item.product_url}
+                                            </a>
+                                        )}
+                                    </div>
                                 </div>
-                                <p className="text-xs text-slate-600 mt-1">{item.short_description}</p>
-                                {item.product_url && (
-                                    <a
-                                        href={item.product_url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-xs text-emerald-700 underline mt-1 inline-block"
-                                    >
-                                        {item.product_url}
-                                    </a>
-                                )}
+
+                                <div className="flex items-center justify-between gap-2 pt-3 border-t border-[#E2E7F5] text-xs">
+                                    <span className="text-[11px] text-[#7C82A1] font-mono">Urutan #{item.sort_order}</span>
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => startEdit(item)}
+                                            className="royale-btn-soft py-1 px-2.5 text-xs"
+                                            title="Edit produk"
+                                        >
+                                            <i className="fa-solid fa-pen text-indigo-600" aria-hidden="true" />
+                                            Edit
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                router.patch(
+                                                    `/accounts/${account.id}/catalog/${item.id}`,
+                                                    { is_active: !item.is_active },
+                                                    { preserveScroll: true },
+                                                )
+                                            }
+                                            className="royale-btn-soft py-1 px-2.5 text-xs"
+                                        >
+                                            <i
+                                                className={
+                                                    item.is_active
+                                                        ? 'fa-solid fa-eye-slash text-amber-600'
+                                                        : 'fa-solid fa-eye text-emerald-600'
+                                                }
+                                                aria-hidden="true"
+                                            />
+                                            {item.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => router.delete(`/accounts/${account.id}/catalog/${item.id}`)}
+                                            className="royale-btn-danger py-1 px-2.5 text-xs"
+                                            title="Hapus produk"
+                                        >
+                                            <i className="fa-solid fa-trash" aria-hidden="true" />
+                                        </button>
+                                    </div>
+                                </div>
                             </div>
-                            <div className="flex items-center gap-3 shrink-0">
-                                <button
-                                    type="button"
-                                    onClick={() => startEdit(item)}
-                                    className="text-xs text-slate-700 hover:text-slate-900 underline"
-                                >
-                                    Edit
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        router.patch(
-                                            `/accounts/${account.id}/catalog/${item.id}`,
-                                            { is_active: !item.is_active },
-                                            { preserveScroll: true },
-                                        )
-                                    }
-                                    className="text-xs text-slate-700 hover:text-slate-900 underline"
-                                >
-                                    {item.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => router.delete(`/accounts/${account.id}/catalog/${item.id}`)}
-                                    className="text-xs text-rose-600 hover:underline"
-                                >
-                                    Hapus
-                                </button>
-                            </div>
-                        </div>
-                    ))
-                )}
-            </div>
+                        );
+                    })}
+                </div>
+            )}
         </AppLayout>
     );
 }
