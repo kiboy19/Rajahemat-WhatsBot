@@ -36,6 +36,7 @@ RUN composer install --no-dev --no-interaction --no-scripts --prefer-dist --opti
 COPY . /var/www/html
 
 RUN composer dump-autoload --no-dev --optimize --no-interaction \
+ && mkdir -p /var/www/html/storage/app/private_media \
  && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap/cache
 
 USER www-data

@@ -48,6 +48,7 @@ class DockerAndNginxSecurityConfigTest extends TestCase
         $this->assertStringContainsString('upload_max_filesize = 8M', $dockerfile);
         $this->assertStringContainsString('post_max_size = 10M', $dockerfile);
         $this->assertStringContainsString('composer install', $dockerfile);
+        $this->assertStringContainsString('mkdir -p /var/www/html/storage/app/private_media', $dockerfile);
 
         $this->assertNotFalse($dockerignore);
         $this->assertStringContainsString('.env', $dockerignore);
