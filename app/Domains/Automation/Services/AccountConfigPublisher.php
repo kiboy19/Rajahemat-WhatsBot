@@ -32,9 +32,10 @@ class AccountConfigPublisher
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            // Row lock on $lockedAccount above serializes concurrent publishes per account;
+            // PostgreSQL forbids FOR UPDATE combined with aggregate functions like MAX().
             $nextVersion = ((int) AccountConfigSnapshot::query()
                 ->where('whatsapp_account_id', $lockedAccount->id)
-                ->lockForUpdate()
                 ->max('version')) + 1;
 
             $created = AccountConfigSnapshot::create([
