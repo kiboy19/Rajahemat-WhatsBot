@@ -10,6 +10,8 @@ use App\Domains\Waha\Services\WhatsappAccountSessionService;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
 use App\Models\Conversation;
+use App\Models\GroupForwardDelivery;
+use App\Models\GroupForwardRun;
 use App\Models\Message;
 use App\Models\WebhookEvent;
 use App\Models\WhatsappAccount;
@@ -104,7 +106,13 @@ class InboundEventHandler
                 ->lockForUpdate()
                 ->first();
 
-            if ($message === null && $recipient === null) {
+            $groupDelivery = GroupForwardDelivery::query()
+                ->where('whatsapp_account_id', $account->id)
+                ->where('provider_message_id', $event->providerMessageId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($message === null && $recipient === null && $groupDelivery === null) {
                 return false;
             }
 
@@ -162,6 +170,39 @@ class InboundEventHandler
                     }
                 } elseif ($event->ackLevel === 1 && $recipient->ack_level === null) {
                     $recipient->update(['ack_level' => 1]);
+                }
+            }
+
+            if ($groupDelivery !== null) {
+                if ($event->ackLevel < 0) {
+                    if ($groupDelivery->status !== GroupForwardDelivery::STATUS_CONFIRMED) {
+                        $groupDelivery->update([
+                            'status' => GroupForwardDelivery::STATUS_FAILED,
+                            'ack_level' => $event->ackLevel,
+                            'skip_or_fail_reason' => 'ack_error',
+                            'last_error' => "WAHA ACK error ({$event->ackLevel})",
+                        ]);
+
+                        GroupForwardRun::query()
+                            ->whereKey($groupDelivery->group_forward_run_id)
+                            ->where('status', GroupForwardRun::STATUS_COMPLETED)
+                            ->update([
+                                'status' => GroupForwardRun::STATUS_COMPLETED_WITH_ERRORS,
+                                'updated_at' => now('UTC'),
+                            ]);
+                    }
+                } elseif ($event->ackLevel >= 2) {
+                    if (in_array($groupDelivery->status, [GroupForwardDelivery::STATUS_SUBMITTED, GroupForwardDelivery::STATUS_NEEDS_REVIEW], true)) {
+                        $groupDelivery->update([
+                            'status' => GroupForwardDelivery::STATUS_CONFIRMED,
+                            'ack_level' => max((int) ($groupDelivery->ack_level ?? 0), $event->ackLevel),
+                            'confirmed_at' => $groupDelivery->confirmed_at ?? now('UTC'),
+                        ]);
+                    } elseif ($groupDelivery->status === GroupForwardDelivery::STATUS_CONFIRMED && ($groupDelivery->ack_level === null || $event->ackLevel > $groupDelivery->ack_level)) {
+                        $groupDelivery->update(['ack_level' => $event->ackLevel]);
+                    }
+                } elseif ($event->ackLevel === 1 && $groupDelivery->ack_level === null) {
+                    $groupDelivery->update(['ack_level' => 1]);
                 }
             }
 
