@@ -29,6 +29,16 @@ export interface WhatsappAccountItem {
     can_send_outbound?: boolean;
     last_seen_at?: string | null;
     assigned_admin_ids?: number[];
+    broadcast_delay_min_sec?: number;
+    broadcast_delay_max_sec?: number;
+    broadcast_batch_size?: number;
+    broadcast_batch_cooldown_min_sec?: number;
+    broadcast_batch_cooldown_max_sec?: number;
+    broadcast_hourly_limit?: number;
+    broadcast_daily_limit?: number;
+    broadcast_window_start?: string;
+    broadcast_window_end?: string;
+    broadcast_circuit_breaker_threshold?: number;
 }
 
 export interface ContactSummary {

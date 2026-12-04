@@ -59,6 +59,8 @@ class CriticalRegressionMatrixTest extends TestCase
             'requires_manual_verification' => false,
             'stale_message_minutes' => 15,
             'fallback_repeat_limit' => 2,
+            'broadcast_window_start' => '00:00:00',
+            'broadcast_window_end' => '24:00:00',
         ]);
 
         // Open 24/7 so regression tests run deterministically without freezing Carbon::now()

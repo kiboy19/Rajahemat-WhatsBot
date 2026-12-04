@@ -42,6 +42,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/accounts/{account}/verify', [WhatsappAccountController::class, 'verify'])->name('accounts.verify');
     Route::post('/accounts/{account}/logout', [WhatsappAccountController::class, 'logout'])->name('accounts.logout');
     Route::put('/accounts/{account}/admins', [WhatsappAccountController::class, 'syncAdmins'])->name('accounts.admins.sync');
+    Route::patch('/accounts/{account}/pacing', [WhatsappAccountController::class, 'updatePacing'])->name('accounts.pacing.update');
 
     Route::prefix('/accounts/{account}')->scopeBindings()->group(function (): void {
         Route::get('/bot-config', [BotConfigController::class, 'edit'])->name('bot-config.edit');

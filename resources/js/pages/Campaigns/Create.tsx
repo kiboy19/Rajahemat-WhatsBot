@@ -46,6 +46,9 @@ export default function CampaignsCreate({
         all_opted_in: true,
         tags: [] as string[],
         contact_ids: [] as number[],
+        warm_days: '' as string | number,
+        frequency_cap_days: 7 as string | number,
+        append_opt_out_footer: true,
         send_mode: 'now' as 'now' | 'scheduled',
         scheduled_at_wib: '',
         expires_at_wib: '',
@@ -80,6 +83,12 @@ export default function CampaignsCreate({
         }
         form.data.tags.forEach((t) => params.append('tags[]', t));
         form.data.contact_ids.forEach((id) => params.append('contact_ids[]', String(id)));
+        if (form.data.warm_days !== '' && Number(form.data.warm_days) > 0) {
+            params.set('warm_days', String(form.data.warm_days));
+        }
+        if (form.data.frequency_cap_days !== '' && Number(form.data.frequency_cap_days) > 0) {
+            params.set('frequency_cap_days', String(form.data.frequency_cap_days));
+        }
 
         setLoadingAudience(true);
         fetch(`/campaigns/audience-preview?${params.toString()}`, { headers: { Accept: 'application/json' } })
@@ -96,7 +105,14 @@ export default function CampaignsCreate({
         return () => {
             cancelled = true;
         };
-    }, [selectedAccountId, form.data.all_opted_in, form.data.tags, form.data.contact_ids]);
+    }, [
+        selectedAccountId,
+        form.data.all_opted_in,
+        form.data.tags,
+        form.data.contact_ids,
+        form.data.warm_days,
+        form.data.frequency_cap_days,
+    ]);
 
     const onImageChange = (e: ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0] ?? null;
@@ -288,10 +304,23 @@ export default function CampaignsCreate({
                                     required={form.data.content_type === 'text'}
                                     value={form.data.body_snapshot}
                                     onChange={(e) => form.setData('body_snapshot', e.target.value)}
-                                    placeholder="Tulis pesan promo Anda. Disarankan menyertakan: Ketik STOP jika tidak ingin menerima info promo."
+                                    placeholder="Gunakan {nama} untuk menyapa nama kontak (otomatis fallback 'Kak'). Contoh: Halo {nama}, ada promo spesial..."
                                     className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                                 />
+                                <p className="text-[11px] text-slate-500 mt-1">
+                                    Tips: tulis <code className="font-mono bg-slate-100 px-1 rounded">{'{nama}'}</code> agar setiap pesan menyapa nama penerima secara personal.
+                                </p>
                             </div>
+
+                            <label className="inline-flex items-center gap-2 text-xs text-slate-700">
+                                <input
+                                    type="checkbox"
+                                    checked={form.data.append_opt_out_footer}
+                                    onChange={(e) => form.setData('append_opt_out_footer', e.target.checked)}
+                                    className="rounded border-slate-300 text-emerald-600"
+                                />
+                                Otomatis tambahkan pengingat <em>&ldquo;Balas STOP jika tidak ingin menerima info promo lagi&rdquo;</em> (mengurangi risiko blokir/report)
+                            </label>
 
                             <div className="flex justify-between">
                                 <button type="button" onClick={() => setStep(1)} className="text-xs text-slate-500 underline">
@@ -314,6 +343,40 @@ export default function CampaignsCreate({
                             <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs text-emerald-900">
                                 Estimasi penerima unik berstatus <strong>Opt-In Aktif</strong>:{' '}
                                 <strong className="text-base">{loadingAudience ? '...' : (audienceCount ?? 0)}</strong> kontak
+                            </div>
+
+                            {/* Audience Safety Filters */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg bg-slate-50 border border-slate-200 p-3 text-xs">
+                                <div>
+                                    <label className="block font-medium text-slate-700 mb-1">
+                                        Filter Kontak Aktif (Pernah Chat dalam X Hari)
+                                    </label>
+                                    <select
+                                        value={form.data.warm_days}
+                                        onChange={(e) => form.setData('warm_days', e.target.value ? Number(e.target.value) : '')}
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                    >
+                                        <option value="">Semua Opt-In (termasuk belum pernah chat)</option>
+                                        <option value={7}>Pernah chat 7 hari terakhir (Paling Aman)</option>
+                                        <option value={30}>Pernah chat 30 hari terakhir (Disarankan)</option>
+                                        <option value={90}>Pernah chat 90 hari terakhir</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block font-medium text-slate-700 mb-1">
+                                        Jeda Frekuensi per Kontak (Frequency Cap)
+                                    </label>
+                                    <select
+                                        value={form.data.frequency_cap_days}
+                                        onChange={(e) => form.setData('frequency_cap_days', Number(e.target.value))}
+                                        className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                                    >
+                                        <option value={7}>Lewati yang sudah dikirimi 7 hari terakhir (Disarankan)</option>
+                                        <option value={3}>Lewati yang sudah dikirimi 3 hari terakhir</option>
+                                        <option value={14}>Lewati yang sudah dikirimi 14 hari terakhir</option>
+                                        <option value={0}>Nonaktifkan batas frekuensi</option>
+                                    </select>
+                                </div>
                             </div>
 
                             <label className="inline-flex items-center gap-2 text-xs text-slate-800">

@@ -256,4 +256,46 @@ class SafeBroadcastPacingTest extends TestCase
 
         $this->assertSame([$warmRecent->id], $eligible->pluck('id')->all());
     }
+
+    public function test_owner_can_update_account_pacing_settings_with_safe_floors_and_admin_gets_403(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $admin = User::factory()->admin()->create();
+        $account = $this->makeAccount();
+        $admin->assignedWhatsappAccounts()->attach($account->id);
+
+        $payload = [
+            'broadcast_delay_min_sec' => 45,
+            'broadcast_delay_max_sec' => 90,
+            'broadcast_batch_size' => 10,
+            'broadcast_batch_cooldown_min_sec' => 900,
+            'broadcast_batch_cooldown_max_sec' => 1200,
+            'broadcast_hourly_limit' => 20,
+            'broadcast_daily_limit' => 50,
+            'broadcast_window_start' => '08:00',
+            'broadcast_window_end' => '20:00',
+            'broadcast_circuit_breaker_threshold' => 3,
+        ];
+
+        // Admin gets 403
+        $this->actingAs($admin)->patch("/accounts/{$account->id}/pacing", $payload)->assertStatus(403);
+
+        // Unsafe delay (< 15s) rejected
+        $this->actingAs($owner)
+            ->patch("/accounts/{$account->id}/pacing", array_merge($payload, ['broadcast_delay_min_sec' => 5]))
+            ->assertSessionHasErrors('broadcast_delay_min_sec');
+
+        // Valid preset saved & audited
+        $this->actingAs($owner)
+            ->patch("/accounts/{$account->id}/pacing", $payload)
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $account->refresh();
+        $this->assertSame(45, $account->broadcast_delay_min_sec);
+        $this->assertSame(10, $account->broadcast_batch_size);
+        $this->assertSame(50, $account->broadcast_daily_limit);
+        $this->assertSame('08:00:00', $account->broadcast_window_start);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'account.pacing_updated', 'whatsapp_account_id' => $account->id]);
+    }
 }

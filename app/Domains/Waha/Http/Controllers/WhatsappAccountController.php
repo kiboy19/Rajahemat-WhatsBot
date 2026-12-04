@@ -40,6 +40,16 @@ class WhatsappAccountController extends Controller
                 'can_send_outbound' => $a->canSendOutbound(),
                 'last_seen_at' => $a->last_seen_at?->toIso8601String(),
                 'assigned_admin_ids' => $a->assignedAdmins->pluck('id')->values()->all(),
+                'broadcast_delay_min_sec' => $a->broadcast_delay_min_sec,
+                'broadcast_delay_max_sec' => $a->broadcast_delay_max_sec,
+                'broadcast_batch_size' => $a->broadcast_batch_size,
+                'broadcast_batch_cooldown_min_sec' => $a->broadcast_batch_cooldown_min_sec,
+                'broadcast_batch_cooldown_max_sec' => $a->broadcast_batch_cooldown_max_sec,
+                'broadcast_hourly_limit' => $a->broadcast_hourly_limit,
+                'broadcast_daily_limit' => $a->broadcast_daily_limit,
+                'broadcast_window_start' => substr((string) ($a->broadcast_window_start ?: '08:00:00'), 0, 5),
+                'broadcast_window_end' => substr((string) ($a->broadcast_window_end ?: '20:30:00'), 0, 5),
+                'broadcast_circuit_breaker_threshold' => $a->broadcast_circuit_breaker_threshold,
             ]);
 
         $admins = User::query()
@@ -167,5 +177,64 @@ class WhatsappAccountController extends Controller
         ]);
 
         return back()->with('success', 'Penugasan admin untuk nomor ini diperbarui.');
+    }
+
+    public function updatePacing(Request $request, WhatsappAccount $account): RedirectResponse
+    {
+        Gate::authorize('manage', $account);
+
+        $data = $request->validate([
+            'broadcast_delay_min_sec' => ['required', 'integer', 'min:15', 'max:300'],
+            'broadcast_delay_max_sec' => ['required', 'integer', 'gte:broadcast_delay_min_sec', 'max:600'],
+            'broadcast_batch_size' => ['required', 'integer', 'min:5', 'max:50'],
+            'broadcast_batch_cooldown_min_sec' => ['required', 'integer', 'min:180', 'max:3600'],
+            'broadcast_batch_cooldown_max_sec' => ['required', 'integer', 'gte:broadcast_batch_cooldown_min_sec', 'max:7200'],
+            'broadcast_hourly_limit' => ['required', 'integer', 'min:5', 'max:120'],
+            'broadcast_daily_limit' => ['required', 'integer', 'gte:broadcast_hourly_limit', 'max:500'],
+            'broadcast_window_start' => ['required', 'string', 'regex:/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/'],
+            'broadcast_window_end' => ['required', 'string', 'regex:/^(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?|24:00(?::00)?)$/'],
+            'broadcast_circuit_breaker_threshold' => ['required', 'integer', 'min:2', 'max:10'],
+        ]);
+
+        $startNorm = strlen($data['broadcast_window_start']) === 5 ? $data['broadcast_window_start'].':00' : $data['broadcast_window_start'];
+        $endNorm = strlen($data['broadcast_window_end']) === 5 ? $data['broadcast_window_end'].':00' : $data['broadcast_window_end'];
+
+        if (strcmp($startNorm, $endNorm) >= 0) {
+            return back()->withErrors(['broadcast_window_end' => 'Jam selesai kirim harus lebih besar dari jam mulai kirim.']);
+        }
+
+        $account->update([
+            'broadcast_delay_min_sec' => (int) $data['broadcast_delay_min_sec'],
+            'broadcast_delay_max_sec' => (int) $data['broadcast_delay_max_sec'],
+            'broadcast_batch_size' => (int) $data['broadcast_batch_size'],
+            'broadcast_batch_cooldown_min_sec' => (int) $data['broadcast_batch_cooldown_min_sec'],
+            'broadcast_batch_cooldown_max_sec' => (int) $data['broadcast_batch_cooldown_max_sec'],
+            'broadcast_hourly_limit' => (int) $data['broadcast_hourly_limit'],
+            'broadcast_daily_limit' => (int) $data['broadcast_daily_limit'],
+            'broadcast_window_start' => $startNorm,
+            'broadcast_window_end' => $endNorm,
+            'broadcast_circuit_breaker_threshold' => (int) $data['broadcast_circuit_breaker_threshold'],
+        ]);
+
+        AuditLog::create([
+            'actor_user_id' => $request->user()->id,
+            'whatsapp_account_id' => $account->id,
+            'action' => 'account.pacing_updated',
+            'subject_type' => WhatsappAccount::class,
+            'subject_id' => $account->id,
+            'metadata' => [
+                'delay' => "{$data['broadcast_delay_min_sec']}-{$data['broadcast_delay_max_sec']}s",
+                'batch_size' => (int) $data['broadcast_batch_size'],
+                'cooldown' => "{$data['broadcast_batch_cooldown_min_sec']}-{$data['broadcast_batch_cooldown_max_sec']}s",
+                'hourly_limit' => (int) $data['broadcast_hourly_limit'],
+                'daily_limit' => (int) $data['broadcast_daily_limit'],
+                'window' => "{$startNorm}-{$endNorm}",
+                'circuit_breaker' => (int) $data['broadcast_circuit_breaker_threshold'],
+            ],
+            'ip_address' => $request->ip(),
+            'created_at' => now('UTC'),
+        ]);
+
+        return back()->with('success', 'Pengaturan Pacing & Kuota pengiriman berhasil diperbarui.');
     }
 }
