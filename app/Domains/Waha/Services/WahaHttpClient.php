@@ -4,9 +4,11 @@ namespace App\Domains\Waha\Services;
 
 use App\Domains\Waha\Contracts\WahaContactDirectoryInterface;
 use App\Domains\Waha\Contracts\WahaGatewayInterface;
+use App\Domains\Waha\Contracts\WahaGroupGatewayInterface;
 use App\Domains\Waha\Data\WahaChatEntry;
 use App\Domains\Waha\Data\WahaChatMessage;
 use App\Domains\Waha\Data\WahaContactEntry;
+use App\Domains\Waha\Data\WahaGroupEntry;
 use App\Domains\Waha\Data\WahaLidMapping;
 use App\Domains\Waha\Data\WahaQrCode;
 use App\Domains\Waha\Data\WahaResolvedContact;
@@ -20,7 +22,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
-class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterface
+class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterface, WahaGroupGatewayInterface
 {
     public function __construct(
         private readonly string $baseUrl,
@@ -177,15 +179,98 @@ class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterf
                 continue;
             }
 
+            $media = is_array($item['media'] ?? null) ? $item['media'] : null;
+            $hasMedia = (bool) ($item['hasMedia'] ?? ($media !== null && $media !== []));
+            $mediaType = $this->firstNonEmptyString(
+                $media['mimetype'] ?? null,
+                $item['type'] ?? null,
+            );
+            $dataObj = is_array($item['_data'] ?? null) ? $item['_data'] : [];
+            $senderName = $this->firstNonEmptyString(
+                $item['notifyName'] ?? null,
+                $dataObj['notifyName'] ?? null,
+                $item['pushName'] ?? null,
+                $item['author'] ?? null,
+            );
+
             $messages[] = new WahaChatMessage(
                 providerMessageId: $id,
                 fromMe: (bool) ($item['fromMe'] ?? false),
                 body: is_string($item['body'] ?? null) ? $item['body'] : null,
                 timestampUtc: $this->parseTimestamp($item['timestamp'] ?? null),
+                hasMedia: $hasMedia,
+                mediaType: $hasMedia ? $mediaType : null,
+                senderName: $senderName,
             );
         }
 
         return $messages;
+    }
+
+    public function listGroups(string $sessionName, int $limit = 200, int $offset = 0): array
+    {
+        $encodedSession = rawurlencode($sessionName);
+
+        $response = $this->request(fn (PendingRequest $http) => $http->get("/api/{$encodedSession}/groups", [
+            'exclude' => 'participants',
+            'limit' => $limit,
+            'offset' => $offset,
+        ]));
+
+        $this->throwIfFailed($response, ambiguousOnServerError: false);
+
+        $items = $this->jsonArray($response);
+        $groups = [];
+
+        foreach ($items as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $jid = $this->extractMessageId($item);
+            if ($jid === '' && is_string($item['JID'] ?? null)) {
+                $jid = trim($item['JID']);
+            }
+            if ($jid === '' || ! str_ends_with(strtolower($jid), '@g.us')) {
+                continue;
+            }
+
+            $subject = $this->firstNonEmptyString(
+                $item['subject'] ?? null,
+                $item['name'] ?? null,
+                $item['Name'] ?? null,
+            ) ?? $jid;
+
+            $isAnnounce = (bool) ($item['announce'] ?? $item['IsAnnounce'] ?? $item['isAnnounce'] ?? false);
+            $participantCount = null;
+            if (is_numeric($item['size'] ?? null)) {
+                $participantCount = (int) $item['size'];
+            } elseif (is_array($item['participants'] ?? null)) {
+                $participantCount = count($item['participants']);
+            }
+
+            $groups[] = new WahaGroupEntry(
+                groupJid: $jid,
+                subject: mb_substr($subject, 0, 255),
+                isAnnounce: $isAnnounce,
+                participantCount: $participantCount,
+            );
+        }
+
+        return $groups;
+    }
+
+    public function forwardMessage(string $sessionName, string $chatId, string $messageId): WahaSendResult
+    {
+        $response = $this->request(fn (PendingRequest $http) => $http->post('/api/forwardMessage', [
+            'session' => $sessionName,
+            'chatId' => $chatId,
+            'messageId' => $messageId,
+        ]));
+
+        $this->throwIfFailed($response, ambiguousOnServerError: true);
+
+        return $this->buildSendResult($response);
     }
 
     public function listContacts(string $sessionName, int $limit = 500, int $offset = 0): array

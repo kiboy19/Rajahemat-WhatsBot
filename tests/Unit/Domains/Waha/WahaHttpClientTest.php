@@ -4,9 +4,11 @@ namespace Tests\Unit\Domains\Waha;
 
 use App\Domains\Waha\Contracts\WahaContactDirectoryInterface;
 use App\Domains\Waha\Contracts\WahaGatewayInterface;
+use App\Domains\Waha\Contracts\WahaGroupGatewayInterface;
 use App\Domains\Waha\Data\WahaChatEntry;
 use App\Domains\Waha\Data\WahaChatMessage;
 use App\Domains\Waha\Data\WahaContactEntry;
+use App\Domains\Waha\Data\WahaGroupEntry;
 use App\Domains\Waha\Data\WahaLidMapping;
 use App\Domains\Waha\Data\WahaResolvedContact;
 use App\Domains\Waha\Exceptions\WahaAmbiguousTimeoutException;
@@ -390,5 +392,51 @@ class WahaHttpClientTest extends TestCase
         $lids = $directory->listLids('rajahemat_cs_1');
         $this->assertCount(1, $lids);
         $this->assertSame('+6281999111222', $lids[0]->phoneE164);
+    }
+
+    public function test_list_groups_and_forward_message_handle_gows_shapes_and_5xx_ambiguous_timeout(): void
+    {
+        Http::fake([
+            'http://waha.internal:3000/api/rajahemat_cs_1/groups*' => Http::response([
+                [
+                    'id' => '1203630111@g.us',
+                    'subject' => 'Grup Jual Beli Publik',
+                    'announce' => false,
+                    'size' => 120,
+                ],
+                [
+                    'JID' => '1203630222@g.us',
+                    'Name' => 'Grup Pengumuman Admin',
+                    'IsAnnounce' => true,
+                ],
+                [
+                    'id' => '628123456@c.us',
+                    'name' => 'Not a group',
+                ],
+            ], 200),
+            'http://waha.internal:3000/api/forwardMessage' => Http::sequence()
+                ->push(['id' => 'true_1203630111@g.us_FWD1'], 201)
+                ->push(['message' => 'Gateway Timeout'], 504),
+        ]);
+
+        $groupGateway = app(WahaGroupGatewayInterface::class);
+        $groups = $groupGateway->listGroups('rajahemat_cs_1', 200, 0);
+
+        $this->assertCount(2, $groups);
+        $this->assertInstanceOf(WahaGroupEntry::class, $groups[0]);
+        $this->assertSame('1203630111@g.us', $groups[0]->groupJid);
+        $this->assertSame('Grup Jual Beli Publik', $groups[0]->subject);
+        $this->assertFalse($groups[0]->isAnnounce);
+        $this->assertSame(120, $groups[0]->participantCount);
+
+        $this->assertSame('1203630222@g.us', $groups[1]->groupJid);
+        $this->assertSame('Grup Pengumuman Admin', $groups[1]->subject);
+        $this->assertTrue($groups[1]->isAnnounce);
+
+        $res = $groupGateway->forwardMessage('rajahemat_cs_1', '1203630111@g.us', 'false_62812@c.us_SRC1');
+        $this->assertSame('true_1203630111@g.us_FWD1', $res->providerMessageId);
+
+        $this->expectException(WahaAmbiguousTimeoutException::class);
+        $groupGateway->forwardMessage('rajahemat_cs_1', '1203630111@g.us', 'false_62812@c.us_SRC1');
     }
 }
