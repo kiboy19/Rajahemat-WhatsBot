@@ -49,64 +49,73 @@ export default function UsersIndex({ users, accounts }: UsersPageProps) {
     };
 
     return (
-        <AppLayout title="Pengguna & Penugasan Nomor">
+        <AppLayout
+            title="Pengguna & Penugasan Nomor"
+            subtitle="Atur peran Pemilik & Admin Inbox serta tentukan nomor WhatsApp mana yang dapat diakses setiap admin."
+        >
             <Head title="Pengguna" />
 
-            <section className="bg-white rounded-xl border border-slate-200 p-5 mb-6">
-                <h2 className="text-sm font-semibold text-slate-800 mb-3">Tambah Pengguna Dashboard</h2>
+            <section className="royale-card-lg p-5 mb-6">
+                <h2 className="font-display text-sm font-bold text-[#14162E] mb-3.5 flex items-center gap-2">
+                    <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 text-xs">
+                        <i className="fa-solid fa-user-plus" aria-hidden="true" />
+                    </span>
+                    Tambah Pengguna Dashboard
+                </h2>
                 <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
                     <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Nama</label>
+                        <label className="block text-xs font-semibold text-[#515678] mb-1">Nama</label>
                         <input
                             type="text"
                             value={form.data.name}
                             onChange={(e) => form.setData('name', e.target.value)}
                             required
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="royale-input w-full"
                         />
                     </div>
                     <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Email</label>
+                        <label className="block text-xs font-semibold text-[#515678] mb-1">Email</label>
                         <input
                             type="email"
                             value={form.data.email}
                             onChange={(e) => form.setData('email', e.target.value)}
                             required
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="royale-input w-full"
                         />
                     </div>
                     <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Kata Sandi (min. 8)</label>
+                        <label className="block text-xs font-semibold text-[#515678] mb-1">Kata Sandi (min. 8)</label>
                         <input
                             type="password"
                             value={form.data.password}
                             onChange={(e) => form.setData('password', e.target.value)}
                             required
                             minLength={8}
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="royale-input w-full"
                         />
                     </div>
                     <div>
-                        <label className="block text-xs font-medium text-slate-600 mb-1">Peran</label>
+                        <label className="block text-xs font-semibold text-[#515678] mb-1">Peran</label>
                         <select
                             value={form.data.role}
                             onChange={(e) => form.setData('role', e.target.value as 'owner' | 'admin')}
-                            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                            className="royale-input w-full"
                         >
                             <option value="admin">Admin Inbox</option>
                             <option value="owner">Pemilik</option>
                         </select>
                     </div>
-                    <button
-                        type="submit"
-                        disabled={form.processing}
-                        className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-60"
-                    >
+                    <button type="submit" disabled={form.processing} className="royale-btn-primary py-2.5">
+                        <i className="fa-solid fa-floppy-disk" aria-hidden="true" />
                         Simpan Pengguna
                     </button>
                 </form>
-                {(form.errors.name || form.errors.email || form.errors.password || form.errors.role || pageErrors.is_active) && (
-                    <div className="mt-3 rounded-lg bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-700 space-y-0.5">
+                {(form.errors.name ||
+                    form.errors.email ||
+                    form.errors.password ||
+                    form.errors.role ||
+                    pageErrors.is_active) && (
+                    <div className="mt-3 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-xs text-rose-700 space-y-0.5">
                         {form.errors.name && <p>{form.errors.name}</p>}
                         {form.errors.email && <p>{form.errors.email}</p>}
                         {form.errors.password && <p>{form.errors.password}</p>}
@@ -116,41 +125,62 @@ export default function UsersIndex({ users, accounts }: UsersPageProps) {
                 )}
             </section>
 
-            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500 uppercase">
+            <div className="royale-card-lg overflow-x-auto">
+                <table className="w-full text-xs sm:text-sm text-left">
+                    <thead className="bg-[#FAFBFD] border-b border-[#E2E7F5] text-xs text-[#7C82A1] font-bold">
                         <tr>
-                            <th className="px-4 py-3">Pengguna</th>
-                            <th className="px-4 py-3">Peran</th>
-                            <th className="px-4 py-3">Status</th>
-                            <th className="px-4 py-3">Akses Nomor WhatsApp</th>
-                            <th className="px-4 py-3 text-right">Aksi</th>
+                            <th className="px-5 py-3.5">Pengguna</th>
+                            <th className="px-4 py-3.5">Peran</th>
+                            <th className="px-4 py-3.5">Status</th>
+                            <th className="px-4 py-3.5">Akses Nomor WhatsApp</th>
+                            <th className="px-5 py-3.5 text-right">Aksi</th>
                         </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-[#F1F4FB]">
                         {users.map((u) => (
-                            <tr key={u.id}>
-                                <td className="px-4 py-3">
-                                    <div className="font-medium text-slate-900">{u.name}</div>
-                                    <div className="text-xs text-slate-500">{u.email}</div>
+                            <tr key={u.id} className="hover:bg-[#FAFBFD] transition-colors">
+                                <td className="px-5 py-3.5">
+                                    <div className="font-bold text-[#14162E]">{u.name}</div>
+                                    <div className="text-xs text-[#7C82A1]">{u.email}</div>
                                 </td>
-                                <td className="px-4 py-3">
-                                    <span className="px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-700">
-                                        {u.role === 'owner' ? 'Pemilik' : 'Admin'}
-                                    </span>
-                                </td>
-                                <td className="px-4 py-3">
+                                <td className="px-4 py-3.5">
                                     <span
-                                        className={`px-2 py-0.5 rounded text-xs font-medium ${
-                                            u.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                                        className={`royale-badge ${
+                                            u.role === 'owner'
+                                                ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                                : 'bg-indigo-50 text-indigo-700'
                                         }`}
                                     >
+                                        <i
+                                            className={
+                                                u.role === 'owner' ? 'fa-solid fa-crown text-amber-500' : 'fa-solid fa-headset'
+                                            }
+                                            aria-hidden="true"
+                                        />
+                                        {u.role === 'owner' ? 'Pemilik' : 'Admin Inbox'}
+                                    </span>
+                                </td>
+                                <td className="px-4 py-3.5">
+                                    <span
+                                        className={`royale-badge ${
+                                            u.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'
+                                        }`}
+                                    >
+                                        <i
+                                            className={
+                                                u.is_active ? 'fa-solid fa-circle-check' : 'fa-solid fa-circle-xmark'
+                                            }
+                                            aria-hidden="true"
+                                        />
                                         {u.is_active ? 'Aktif' : 'Nonaktif'}
                                     </span>
                                 </td>
-                                <td className="px-4 py-3">
+                                <td className="px-4 py-3.5">
                                     {u.role === 'owner' ? (
-                                        <span className="text-xs text-slate-500">Semua nomor otomatis</span>
+                                        <span className="text-xs text-[#7C82A1] inline-flex items-center gap-1.5">
+                                            <i className="fa-solid fa-unlock-keyhole text-indigo-400" aria-hidden="true" />
+                                            Semua nomor otomatis
+                                        </span>
                                     ) : (
                                         <div className="flex flex-wrap gap-1.5">
                                             {accounts.map((acc) => {
@@ -158,17 +188,17 @@ export default function UsersIndex({ users, accounts }: UsersPageProps) {
                                                 return (
                                                     <label
                                                         key={acc.id}
-                                                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-xs cursor-pointer ${
+                                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-semibold cursor-pointer transition-colors ${
                                                             assigned
-                                                                ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
-                                                                : 'border-slate-200 text-slate-600'
+                                                                ? 'bg-indigo-50 border-indigo-300 text-indigo-800'
+                                                                : 'bg-white border-[#E2E7F5] text-[#515678] hover:bg-[#F3F5FB]'
                                                         }`}
                                                     >
                                                         <input
                                                             type="checkbox"
                                                             checked={assigned}
                                                             onChange={() => toggleUserAccount(u, acc.id)}
-                                                            className="rounded border-slate-300 text-emerald-600"
+                                                            className="rounded border-slate-300 text-indigo-600"
                                                         />
                                                         {acc.label}
                                                     </label>
@@ -177,14 +207,26 @@ export default function UsersIndex({ users, accounts }: UsersPageProps) {
                                         </div>
                                     )}
                                 </td>
-                                <td className="px-4 py-3 text-right">
+                                <td className="px-5 py-3.5 text-right">
                                     <button
                                         type="button"
                                         onClick={() =>
-                                            router.patch(`/users/${u.id}`, { is_active: !u.is_active }, { preserveScroll: true })
+                                            router.patch(
+                                                `/users/${u.id}`,
+                                                { is_active: !u.is_active },
+                                                { preserveScroll: true },
+                                            )
                                         }
-                                        className="text-xs font-medium text-slate-600 hover:text-slate-900 underline"
+                                        className={
+                                            u.is_active
+                                                ? 'royale-btn-danger py-1 px-3 text-xs'
+                                                : 'royale-btn-emerald py-1 px-3 text-xs'
+                                        }
                                     >
+                                        <i
+                                            className={u.is_active ? 'fa-solid fa-user-slash' : 'fa-solid fa-user-check'}
+                                            aria-hidden="true"
+                                        />
                                         {u.is_active ? 'Nonaktifkan' : 'Aktifkan'}
                                     </button>
                                 </td>

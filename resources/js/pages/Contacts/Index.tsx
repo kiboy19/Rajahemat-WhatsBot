@@ -315,9 +315,12 @@ export default function ContactsIndex({
             {/* Top Action Cards: WAHA Contact Sync + CSV Import */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
                 {/* WAHA Sync Card */}
-                <section className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between">
+                <section className="royale-card-lg p-5 flex flex-col justify-between">
                     <div>
-                        <h2 className="text-sm font-semibold text-slate-900 mb-1">
+                        <h2 className="font-display text-sm font-bold text-[#14162E] mb-1 flex items-center gap-2">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 text-xs">
+                                <i className="fa-brands fa-whatsapp" aria-hidden="true" />
+                            </span>
                             Ekstrak &amp; Sinkronisasi Kontak dari WhatsApp
                         </h2>
                         <p className="text-xs text-slate-500 mb-4">
@@ -366,9 +369,15 @@ export default function ContactsIndex({
                                 <button
                                     type="submit"
                                     disabled={loadingSyncPreview || !selectedSyncAccount?.can_sync}
-                                    className="w-full px-3 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 disabled:opacity-50"
+                                    className="royale-btn-primary w-full py-2 text-xs"
                                 >
-                                    {loadingSyncPreview ? 'Menarik...' : 'Tarik Pratinjau'}
+                                    <i
+                                        className={
+                                            loadingSyncPreview ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-arrows-rotate'
+                                        }
+                                        aria-hidden="true"
+                                    />
+                                    <span>{loadingSyncPreview ? 'Menarik...' : 'Tarik Pratinjau'}</span>
                                 </button>
                             </div>
                         </form>
@@ -400,9 +409,14 @@ export default function ContactsIndex({
                 </section>
 
                 {/* CSV Import Card */}
-                <section className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between">
+                <section className="royale-card-lg p-5 flex flex-col justify-between">
                     <div>
-                        <h2 className="text-sm font-semibold text-slate-900 mb-1">Impor Kontak CSV (Aman Opt-Out)</h2>
+                        <h2 className="font-display text-sm font-bold text-[#14162E] mb-1 flex items-center gap-2">
+                            <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 text-xs">
+                                <i className="fa-solid fa-file-csv" aria-hidden="true" />
+                            </span>
+                            Impor Kontak CSV (Aman Opt-Out)
+                        </h2>
                         <p className="text-xs text-slate-500 mb-4">
                             Format kolom: <code className="font-mono">phone,display_name,tags</code> (pisahkan tag dengan{' '}
                             <code className="font-mono">|</code>). Kontak yang sudah <strong>Opt-Out</strong> tidak pernah diubah kembali.
@@ -487,7 +501,7 @@ export default function ContactsIndex({
             </div>
 
             {/* Filter Bar */}
-            <div className="bg-white rounded-xl border border-slate-200 p-4 mb-4 flex flex-wrap gap-3 items-center">
+            <div className="royale-card-lg p-4 mb-4 flex flex-wrap gap-3 items-center">
                 <select
                     value={filters.account_id ?? ''}
                     onChange={(e) => applyFilters({ account_id: e.target.value ? Number(e.target.value) : null })}
@@ -555,7 +569,7 @@ export default function ContactsIndex({
             )}
 
             {/* Contacts Table */}
-            <div className="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+            <div className="royale-card-lg overflow-x-auto">
                 <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase">
                         <tr>

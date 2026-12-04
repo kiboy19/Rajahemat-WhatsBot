@@ -1,9 +1,82 @@
 @import 'tailwindcss';
+@import '@fortawesome/fontawesome-free/css/all.min.css';
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
-@source '../../storage/framework/views/*.php';
+@source '../../storage/framework/views/*.blade.php';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --font-sans: 'DM Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: 'Outfit', 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        font-family: var(--font-sans);
+        background-color: #F3F5FB;
+        color: #14162E;
+    }
+
+    h1, h2, h3, .font-display {
+        font-family: var(--font-display);
+    }
+
+    button:not(:disabled),
+    a[href],
+    [role="button"] {
+        cursor: pointer;
+    }
+}
+
+@layer components {
+    .royale-card {
+        @apply bg-white border border-[#E2E7F5] rounded-2xl shadow-[0_2px_12px_rgba(20,22,46,0.04)];
+    }
+
+    .royale-card-lg {
+        @apply bg-white border border-[#E2E7F5] rounded-[20px] shadow-[0_2px_12px_rgba(20,22,46,0.04)];
+    }
+
+    .royale-input {
+        @apply rounded-xl border border-[#DCE2F2] bg-[#F8FAFE] px-3.5 py-2 text-sm text-[#14162E] placeholder:text-slate-400 transition-colors focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20;
+    }
+
+    .royale-btn-primary {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-700 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-[0_4px_12px_rgba(67,56,202,0.22)] transition-all hover:bg-indigo-800 active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none;
+    }
+
+    .royale-btn-soft {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl border border-[#DCE2F2] bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-[#14162E] transition-colors hover:bg-indigo-50/70 hover:border-indigo-200 disabled:opacity-50 disabled:pointer-events-none;
+    }
+
+    .royale-btn-gold {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-50;
+    }
+
+    .royale-btn-emerald {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white shadow-sm transition-colors hover:bg-emerald-700 disabled:opacity-50;
+    }
+
+    .royale-btn-danger {
+        @apply inline-flex items-center justify-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs sm:text-sm font-semibold text-rose-700 transition-colors hover:bg-rose-100 disabled:opacity-50;
+    }
+
+    .royale-icon-tile {
+        @apply inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-base;
+    }
+
+    .royale-badge {
+        @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

@@ -151,14 +151,18 @@ export default function CampaignsCreate({
             <Head title="Buat Kampanye" />
 
             <div className="mb-4">
-                <Link href="/campaigns" className="text-xs text-slate-500 hover:text-slate-900 underline">
-                    &larr; Kembali ke Daftar Kampanye
+                <Link href="/campaigns" className="royale-btn-soft py-1.5 px-3 text-xs">
+                    <i className="fa-solid fa-arrow-left" aria-hidden="true" />
+                    Kembali ke Daftar Kampanye
                 </Link>
             </div>
 
             {allErrors.length > 0 && (
-                <div className="mb-4 rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 space-y-1">
-                    <div className="font-semibold text-rose-800">Validasi Gagal:</div>
+                <div className="mb-4 rounded-2xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 space-y-1">
+                    <div className="font-bold text-rose-800 flex items-center gap-1.5">
+                        <i className="fa-solid fa-circle-exclamation" aria-hidden="true" />
+                        Validasi Gagal:
+                    </div>
                     <ul className="list-disc list-inside">
                         {allErrors.map((err, i) => (
                             <li key={i}>{err}</li>
@@ -168,30 +172,31 @@ export default function CampaignsCreate({
             )}
 
             {/* Step Indicator */}
-            <div className="grid grid-cols-4 gap-2 mb-5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
                 {[
-                    [1, '1. Nomor & Nama'],
-                    [2, '2. Konten & Preview'],
-                    [3, '3. Audiens Opt-In'],
-                    [4, '4. Jadwal & Konfirmasi'],
-                ].map(([num, label]) => (
+                    [1, '1. Nomor & Nama', 'fa-brands fa-whatsapp'],
+                    [2, '2. Konten & Preview', 'fa-regular fa-pen-to-square'],
+                    [3, '3. Audiens Opt-In', 'fa-solid fa-users'],
+                    [4, '4. Jadwal & Konfirmasi', 'fa-regular fa-calendar-check'],
+                ].map(([num, label, icon]) => (
                     <button
                         key={num}
                         type="button"
                         onClick={() => setStep(num as 1 | 2 | 3 | 4)}
-                        className={`rounded-lg px-3 py-2 text-xs font-medium border text-left transition-colors ${
+                        className={`rounded-2xl px-3.5 py-2.5 text-xs font-bold border text-left flex items-center gap-2 transition-all ${
                             step === num
-                                ? 'bg-emerald-600 text-white border-emerald-600'
-                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                ? 'bg-indigo-700 text-white border-indigo-700 shadow-[0_4px_12px_rgba(67,56,202,0.22)]'
+                                : 'bg-white text-[#515678] border-[#E2E7F5] hover:bg-indigo-50/50'
                         }`}
                     >
-                        {label}
+                        <i className={icon as string} aria-hidden="true" />
+                        <span>{label}</span>
                     </button>
                 ))}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <form onSubmit={submit(true)} className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+                <form onSubmit={submit(true)} className="lg:col-span-7 royale-card-lg p-5 space-y-4">
                     {step === 1 && (
                         <>
                             <h2 className="text-sm font-semibold text-slate-900">Langkah 1: Pilih Nomor Pengirim & Nama Kampanye</h2>

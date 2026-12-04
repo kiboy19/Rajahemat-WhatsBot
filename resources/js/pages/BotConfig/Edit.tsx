@@ -334,46 +334,45 @@ function BotConfigEditForm({
         <AppLayout title={`Konfigurasi Bot — ${account.label}`}>
             <Head title={`Konfigurasi Bot — ${account.label}`} />
 
-            <div className="bg-white rounded-xl border border-slate-200 p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="royale-card-lg p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5 text-sm">
-                    <Link href="/accounts" className="text-slate-500 hover:text-slate-800 text-xs underline">
-                        &larr; Kembali ke Daftar Nomor
+                    <Link href="/accounts" className="royale-btn-soft py-1.5 px-3 text-xs">
+                        <i className="fa-solid fa-arrow-left" aria-hidden="true" />
+                        Daftar Nomor
                     </Link>
-                    <span className="text-slate-300">|</span>
                     {activeSnapshot ? (
-                        <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-medium">
+                        <span className="royale-badge bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1">
+                            <i className="fa-solid fa-circle-check" aria-hidden="true" />
                             Aktif Live: Versi #{activeSnapshot.version} ({formatWibTime(activeSnapshot.published_at)} WIB)
                         </span>
                     ) : (
-                        <span className="px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-700 text-xs font-medium">
+                        <span className="royale-badge bg-slate-100 text-slate-700 px-3 py-1">
+                            <i className="fa-regular fa-clock" aria-hidden="true" />
                             Belum Pernah Diterbitkan
                         </span>
                     )}
                     {hasUnpublishedChanges && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-medium">
-                            Ada Perubahan Draf Belum Diterbitkan
+                        <span className="royale-badge bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1">
+                            <i className="fa-solid fa-circle-dot" aria-hidden="true" />
+                            Ada Draf Belum Diterbitkan
                         </span>
                     )}
                     {hasUnsavedScheduleEdits && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-orange-100 text-orange-800 text-xs font-medium">
+                        <span className="royale-badge bg-orange-50 text-orange-800 border border-orange-200 px-3 py-1">
+                            <i className="fa-solid fa-pen-to-square" aria-hidden="true" />
                             Tab Jadwal Belum Disimpan
                         </span>
                     )}
                 </div>
 
                 <div className="flex items-center gap-2">
-                    <Link
-                        href={`/accounts/${account.id}/catalog`}
-                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                    >
-                        Kelola Katalog Produk (Live)
+                    <Link href={`/accounts/${account.id}/catalog`} className="royale-btn-soft py-1.5 px-3 text-xs">
+                        <i className="fa-solid fa-store text-amber-600" aria-hidden="true" />
+                        Kelola Katalog (Live)
                     </Link>
-                    <button
-                        type="button"
-                        onClick={handlePublish}
-                        className="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
-                    >
-                        Validasi & Terbitkan
+                    <button type="button" onClick={handlePublish} className="royale-btn-primary py-1.5 px-4 text-xs">
+                        <i className="fa-solid fa-rocket" aria-hidden="true" />
+                        Validasi &amp; Terbitkan
                     </button>
                 </div>
             </div>
@@ -402,31 +401,32 @@ function BotConfigEditForm({
                 </div>
             )}
 
-            <div className="flex flex-wrap gap-1 border-b border-slate-200 mb-5">
+            <div className="inline-flex flex-wrap gap-1 bg-white border border-[#E2E7F5] rounded-2xl p-1.5 mb-5 shadow-xs">
                 {[
-                    ['schedule', 'Jam Operasional & Template'],
-                    ['holidays', `Hari Libur (${holidays.length})`],
-                    ['menus', `Menu Bertingkat (${menus.length})`],
-                    ['keywords', `Keyword (${keywords.length})`],
-                ].map(([key, label]) => (
+                    ['schedule', 'Jam Operasional & Template', 'fa-regular fa-clock'],
+                    ['holidays', `Hari Libur (${holidays.length})`, 'fa-regular fa-calendar-xmark'],
+                    ['menus', `Menu Bertingkat (${menus.length})`, 'fa-solid fa-sitemap'],
+                    ['keywords', `Keyword (${keywords.length})`, 'fa-solid fa-key'],
+                ].map(([key, label, icon]) => (
                     <button
                         key={key}
                         type="button"
                         onClick={() => setTab(key as typeof tab)}
-                        className={`px-4 py-2 text-xs font-medium border-b-2 transition-colors ${
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
                             tab === key
-                                ? 'border-emerald-600 text-emerald-700 bg-white'
-                                : 'border-transparent text-slate-500 hover:text-slate-800'
+                                ? 'bg-indigo-700 text-white shadow-[0_4px_10px_rgba(67,56,202,0.22)]'
+                                : 'text-[#515678] hover:text-[#14162E] hover:bg-[#F3F5FB]'
                         }`}
                     >
-                        {label}
+                        <i className={icon} aria-hidden="true" />
+                        <span>{label}</span>
                     </button>
                 ))}
             </div>
 
             {tab === 'schedule' && (
                 <form onSubmit={saveSchedule} className="space-y-5">
-                    <section className="bg-white rounded-xl border border-slate-200 p-5">
+                    <section className="royale-card-lg p-5">
                         <div className="flex items-center justify-between mb-3">
                             <h2 className="text-sm font-semibold text-slate-900">Shift Jam Kerja Mingguan (WIB)</h2>
                             <button
@@ -508,7 +508,7 @@ function BotConfigEditForm({
                         </div>
                     </section>
 
-                    <section className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                    <section className="royale-card-lg p-5 space-y-3">
                         <h2 className="text-sm font-semibold text-slate-900">Template Pesan & Batas Operasional</h2>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <div>
@@ -584,7 +584,7 @@ function BotConfigEditForm({
                                 onSuccess: () => holidayForm.reset(),
                             });
                         }}
-                        className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 md:grid-cols-2 gap-3"
+                        className="royale-card-lg p-5 grid grid-cols-1 md:grid-cols-2 gap-3"
                     >
                         <div>
                             <label className="block text-xs font-medium text-slate-600 mb-1">Tanggal Libur</label>
@@ -651,7 +651,7 @@ function BotConfigEditForm({
                         </div>
                     </form>
 
-                    <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
+                    <div className="royale-card-lg divide-y divide-slate-100">
                         {holidays.map((h) => (
                             <div key={h.id} className="p-4 flex items-start justify-between gap-4">
                                 <div>
@@ -679,7 +679,7 @@ function BotConfigEditForm({
             {tab === 'menus' && (
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                     <div className="lg:col-span-7 space-y-5">
-                        <form onSubmit={submitMenu} className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                        <form onSubmit={submitMenu} className="royale-card-lg p-5 space-y-3">
                             <div className="flex items-center justify-between">
                                 <h2 className="text-sm font-semibold text-slate-900">
                                     {editingMenuId !== null ? `Edit Node Menu #${editingMenuId}` : 'Tambah Node Menu'}
@@ -819,7 +819,7 @@ function BotConfigEditForm({
                             </button>
                         </form>
 
-                        <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
+                        <div className="royale-card-lg divide-y divide-slate-100">
                             {menus.map((m) => (
                                 <div key={m.id} className="p-3.5 flex items-center justify-between gap-3">
                                     <button
@@ -879,7 +879,7 @@ function BotConfigEditForm({
                                 onSuccess: () => keywordForm.reset(),
                             });
                         }}
-                        className="bg-white rounded-xl border border-slate-200 p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
+                        className="royale-card-lg p-5 grid grid-cols-1 md:grid-cols-4 gap-3"
                     >
                         <div>
                             <label className="block text-xs font-medium text-slate-600 mb-1">Kata Kunci</label>
@@ -1008,7 +1008,7 @@ function BotConfigEditForm({
                         </div>
                     </form>
 
-                    <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
+                    <div className="royale-card-lg divide-y divide-slate-100">
                         {keywords.map((k) => (
                             <div key={k.id} className="p-4 flex items-center justify-between gap-3">
                                 <div>
