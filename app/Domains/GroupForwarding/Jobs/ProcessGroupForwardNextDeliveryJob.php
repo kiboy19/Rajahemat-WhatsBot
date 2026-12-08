@@ -116,7 +116,7 @@ class ProcessGroupForwardNextDeliveryJob implements ShouldQueue
             return [false, 0];
         }
 
-        // Pre-send 5-layer pacing & combined quota check
+        // Pre-send pacing & combined quota check (24/7: no working-hours / quiet-hours restriction for Group Forwarding)
         [$processedSinceReset, $failedSinceReset] = $this->circuitBreakerCounts($freshRun);
         $decision = $pacing->evaluateBeforeSend(
             account: $account,
@@ -124,6 +124,7 @@ class ProcessGroupForwardNextDeliveryJob implements ShouldQueue
             totalProcessedSinceReset: $processedSinceReset,
             totalFailedSinceReset: $failedSinceReset,
             nowUtc: $nowUtc,
+            enforceSendingWindow: false,
         );
 
         if ($decision->action === PacingPreCheckDecision::ACTION_PAUSE) {
@@ -283,6 +284,7 @@ class ProcessGroupForwardNextDeliveryJob implements ShouldQueue
             totalProcessedSinceReset: $processedSinceReset,
             totalFailedSinceReset: $failedSinceReset,
             nowUtc: $nowUtc,
+            enforceSendingWindow: false,
         );
 
         if ($decision->action === PacingPreCheckDecision::ACTION_PAUSE) {

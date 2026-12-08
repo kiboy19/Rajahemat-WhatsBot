@@ -22,6 +22,7 @@ class OutboundPacingService
         int $totalProcessedSinceReset,
         int $totalFailedSinceReset,
         ?CarbonImmutable $nowUtc = null,
+        bool $enforceSendingWindow = true,
     ): PacingPreCheckDecision {
         $now = $nowUtc ?? CarbonImmutable::now('UTC');
         $tz = $account->timezone ?: 'Asia/Jakarta';
@@ -48,10 +49,11 @@ class OutboundPacingService
         }
 
         // 2. Quiet hours / broadcast window check in account timezone (WIB)
+        // Skipped when enforceSendingWindow = false (e.g. Group Forwarding runs 24/7 per schedule)
         $windowStart = (string) ($account->broadcast_window_start ?: '08:00:00');
         $windowEnd = (string) ($account->broadcast_window_end ?: '20:30:00');
 
-        if (! $this->isFullDayWindow($windowStart, $windowEnd)) {
+        if ($enforceSendingWindow && ! $this->isFullDayWindow($windowStart, $windowEnd)) {
             $localNow = $now->setTimezone($tz);
             [$startH, $startM, $startS] = $this->parseTimeParts($windowStart);
             [$endH, $endM, $endS] = $this->parseTimeParts($windowEnd);
@@ -91,8 +93,12 @@ class OutboundPacingService
         $sentToday = $this->countSentSince($account->id, $startOfDayWibUtc);
 
         if ($sentToday >= $dailyLimit) {
-            [$startH, $startM, $startS] = $this->parseTimeParts($windowStart);
-            $tomorrowStart = $now->setTimezone($tz)->addDay()->setTime($startH, $startM, $startS);
+            if ($enforceSendingWindow) {
+                [$startH, $startM, $startS] = $this->parseTimeParts($windowStart);
+                $tomorrowStart = $now->setTimezone($tz)->addDay()->setTime($startH, $startM, $startS);
+            } else {
+                $tomorrowStart = $now->setTimezone($tz)->addDay()->startOfDay();
+            }
             $label = $tomorrowStart->format('H:i');
 
             return PacingPreCheckDecision::defer(

@@ -16,9 +16,10 @@ use Illuminate\Validation\ValidationException;
 
 class GroupForwardScheduleService
 {
-    public const MAX_MULTI_ONCE_SLOTS = 50;
+    public const MAX_MULTI_ONCE_SLOTS = 100;
     public const MAX_RECURRING_DAYS_SPAN = 90;
-    public const MAX_RECURRING_RUNS = 180;
+    public const MAX_RECURRING_TIMES_PER_DAY = 24;
+    public const MAX_RECURRING_RUNS = 720;
     public const MISSED_GRACE_MINUTES = 15;
 
     /**
@@ -801,8 +802,8 @@ class GroupForwardScheduleService
             if ($days === []) {
                 throw ValidationException::withMessages(['days_of_week' => 'Pilih minimal 1 hari untuk jadwal berulang.']);
             }
-            if ($times === [] || count($times) > 4) {
-                throw ValidationException::withMessages(['times_wib' => 'Isi antara 1 hingga 4 jam kirim (WIB) untuk jadwal berulang.']);
+            if ($times === [] || count($times) > self::MAX_RECURRING_TIMES_PER_DAY) {
+                throw ValidationException::withMessages(['times_wib' => 'Isi antara 1 hingga '.self::MAX_RECURRING_TIMES_PER_DAY.' jam kirim (WIB) per hari untuk jadwal berulang.']);
             }
 
             $startDateStr = trim((string) ($input['start_date'] ?? ''));

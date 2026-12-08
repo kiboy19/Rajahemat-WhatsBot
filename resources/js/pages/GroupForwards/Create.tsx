@@ -50,6 +50,73 @@ const DAY_LABELS = [
     { day: 0, label: 'Min' },
 ];
 
+const MAX_MULTI_ONCE_SLOTS = 100;
+const MAX_RECURRING_TIMES_PER_DAY = 24;
+
+function pad2(n: number): string {
+    return String(n).padStart(2, '0');
+}
+
+function nowWibPlusHours(hoursOffset: number): string {
+    const target = new Date(Date.now() + hoursOffset * 3600_000);
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Jakarta',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+    }).formatToParts(target);
+
+    const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '00';
+    return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+}
+
+function addHoursToDatetimeLocal(value: string, hoursToAdd: number): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/.exec(value.trim());
+    if (!match) {
+        return nowWibPlusHours(hoursToAdd);
+    }
+    const [, y, m, d, hh, mm] = match;
+    const ms = Date.UTC(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm)) + hoursToAdd * 3600_000;
+    const dt = new Date(ms);
+    return `${dt.getUTCFullYear()}-${pad2(dt.getUTCMonth() + 1)}-${pad2(dt.getUTCDate())}T${pad2(dt.getUTCHours())}:${pad2(dt.getUTCMinutes())}`;
+}
+
+function addOneHourToTime(hm: string, existing: string[]): string | null {
+    const match = /^(\d{2}):(\d{2})$/.exec(hm.trim());
+    const baseHour = match ? Number(match[1]) : 8;
+    const baseMin = match ? Number(match[2]) : 0;
+
+    for (let step = 1; step <= 24; step++) {
+        const candidate = `${pad2((baseHour + step) % 24)}:${pad2(baseMin)}`;
+        if (!existing.includes(candidate)) {
+            return candidate;
+        }
+    }
+    return null;
+}
+
+function generateHourlyRangeTimes(startHm: string, endHm: string): string[] {
+    const sm = /^(\d{2}):(\d{2})$/.exec(startHm.trim());
+    const em = /^(\d{2}):(\d{2})$/.exec(endHm.trim());
+    if (!sm || !em) return [];
+
+    const startH = Number(sm[1]);
+    const startMin = Number(sm[2]);
+    const endH = Number(em[1]);
+    const times: string[] = [];
+
+    for (let i = 0; i < 24; i++) {
+        const h = (startH + i) % 24;
+        times.push(`${pad2(h)}:${pad2(startMin)}`);
+        if (h === endH) break;
+    }
+
+    return times;
+}
+
 export default function GroupForwardsCreate({ accounts, groups }: Props) {
     const { errors: pageErrors } = usePage<SharedProps>().props;
     const firstReady = accounts.find((a) => a.can_send) ?? accounts[0];
@@ -63,6 +130,9 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
     const [loadingSources, setLoadingSources] = useState(false);
     const [sourceError, setSourceError] = useState<string | null>(null);
     const [groupSearch, setGroupSearch] = useState('');
+    const [hourlyBatchCount, setHourlyBatchCount] = useState(6);
+    const [recurringRangeStart, setRecurringRangeStart] = useState('08:00');
+    const [recurringRangeEnd, setRecurringRangeEnd] = useState('22:00');
     const fetchAbortRef = useRef<AbortController | null>(null);
     const fetchSeqRef = useRef(0);
 
@@ -670,19 +740,19 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                             {(
                                 [
-                                    ['now', 'Kirim Sekarang', 'Langsung masuk antrean aman saat ini'],
-                                    ['multi_once', 'Multi Tanggal & Jam', 'Tambah beberapa jadwal spesifik (maks 50)'],
-                                    ['recurring', 'Jadwal Berulang', 'Pilih hari & jam rutin + batas tanggal selesai'],
+                                    ['now', 'Kirim Sekarang', 'Langsung masuk antrean aman saat ini (24 jam)'],
+                                    ['multi_once', 'Multi Tanggal & Jam', 'Tambah beberapa jadwal spesifik / tiap +1 jam (maks 100)'],
+                                    ['recurring', 'Jadwal Berulang', 'Pilih hari & jam rutin / tiap 1 jam + batas selesai'],
                                 ] as const
                             ).map(([mode, title, desc]) => (
                                 <button
                                     key={mode}
                                     type="button"
                                     onClick={() => form.setData('schedule_mode', mode)}
-                                    className={`text-left rounded-lg border p-3 ${
+                                    className={`text-left rounded-xl border p-3 transition-colors ${
                                         form.data.schedule_mode === mode
-                                            ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                                            : 'border-slate-200 hover:bg-slate-50 text-slate-700'
+                                            ? 'border-indigo-600 bg-indigo-50 text-indigo-950'
+                                            : 'border-[#E2E7F5] hover:bg-[#F8FAFE] text-slate-700'
                                     }`}
                                 >
                                     <div className="font-semibold">{title}</div>
@@ -692,48 +762,130 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
                         </div>
 
                         {form.data.schedule_mode === 'multi_once' && (
-                            <div className="space-y-2 rounded-lg bg-slate-50 border border-slate-200 p-4">
-                                <div className="font-semibold text-slate-800">Daftar Tanggal &amp; Jam Kirim (WIB):</div>
-                                {form.data.scheduled_slots_wib.map((slot, idx) => (
-                                    <div key={idx} className="flex items-center gap-2">
+                            <div className="space-y-3 rounded-xl bg-[#F8FAFE] border border-[#E2E7F5] p-4">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <div className="font-semibold text-[#14162E]">
+                                        <i className="fa-regular fa-clock text-indigo-600 mr-1.5" aria-hidden="true" />
+                                        Daftar Tanggal &amp; Jam Kirim (WIB) — {form.data.scheduled_slots_wib.filter(Boolean).length} slot
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <span className="text-[11px] text-slate-500">Isi cepat tiap 1 jam:</span>
                                         <input
-                                            type="datetime-local"
-                                            value={slot}
-                                            onChange={(e) => {
-                                                const next = [...form.data.scheduled_slots_wib];
-                                                next[idx] = e.target.value;
-                                                form.setData('scheduled_slots_wib', next);
-                                            }}
-                                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                                            type="number"
+                                            min={2}
+                                            max={48}
+                                            value={hourlyBatchCount}
+                                            onChange={(e) =>
+                                                setHourlyBatchCount(Math.max(2, Math.min(48, Number(e.target.value) || 2)))
+                                            }
+                                            className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-center"
+                                            title="Jumlah slot per 1 jam"
                                         />
-                                        {form.data.scheduled_slots_wib.length > 1 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const nonEmpty = form.data.scheduled_slots_wib.filter((s) => s.trim() !== '');
+                                                const startBase = nonEmpty[nonEmpty.length - 1] ?? nowWibPlusHours(1);
+                                                const generated: string[] = [...nonEmpty];
+                                                const offsetStart = nonEmpty.length > 0 ? 1 : 0;
+                                                for (let i = 0; i < hourlyBatchCount; i++) {
+                                                    if (generated.length >= MAX_MULTI_ONCE_SLOTS) break;
+                                                    const nextSlot = addHoursToDatetimeLocal(startBase, offsetStart + i);
+                                                    if (!generated.includes(nextSlot)) {
+                                                        generated.push(nextSlot);
+                                                    }
+                                                }
+                                                form.setData('scheduled_slots_wib', generated.length > 0 ? generated : ['']);
+                                            }}
+                                            className="px-2.5 py-1 rounded-lg bg-indigo-700 text-white text-[11px] font-semibold hover:bg-indigo-800"
+                                        >
+                                            <i className="fa-solid fa-wand-magic-sparkles mr-1" aria-hidden="true" />
+                                            Generate {hourlyBatchCount}x (+1 Jam)
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+                                    {form.data.scheduled_slots_wib.map((slot, idx) => (
+                                        <div key={idx} className="flex items-center gap-2">
+                                            <span className="text-[11px] font-mono text-slate-400 w-6">#{idx + 1}</span>
+                                            <input
+                                                type="datetime-local"
+                                                value={slot}
+                                                onChange={(e) => {
+                                                    const next = [...form.data.scheduled_slots_wib];
+                                                    next[idx] = e.target.value;
+                                                    form.setData('scheduled_slots_wib', next);
+                                                }}
+                                                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs"
+                                            />
+                                            {form.data.scheduled_slots_wib.length > 1 && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        form.setData(
+                                                            'scheduled_slots_wib',
+                                                            form.data.scheduled_slots_wib.filter((_, i) => i !== idx),
+                                                        )
+                                                    }
+                                                    className="text-rose-600 hover:underline text-xs"
+                                                >
+                                                    Hapus
+                                                </button>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    {form.data.scheduled_slots_wib.length < MAX_MULTI_ONCE_SLOTS && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const nonEmpty = form.data.scheduled_slots_wib.filter((s) => s.trim() !== '');
+                                                    const nextSlot =
+                                                        nonEmpty.length > 0
+                                                            ? addHoursToDatetimeLocal(nonEmpty[nonEmpty.length - 1], 1)
+                                                            : nowWibPlusHours(1);
+                                                    const cleaned =
+                                                        form.data.scheduled_slots_wib.length === 1 &&
+                                                        form.data.scheduled_slots_wib[0].trim() === ''
+                                                            ? [nextSlot]
+                                                            : [...form.data.scheduled_slots_wib, nextSlot];
+                                                    form.setData('scheduled_slots_wib', cleaned);
+                                                }}
+                                                className="px-3 py-1.5 rounded-lg bg-indigo-50 border border-indigo-300 text-indigo-800 font-semibold hover:bg-indigo-100"
+                                            >
+                                                <i className="fa-solid fa-plus mr-1" aria-hidden="true" />
+                                                Tambah (+1 Jam)
+                                            </button>
                                             <button
                                                 type="button"
                                                 onClick={() =>
-                                                    form.setData(
-                                                        'scheduled_slots_wib',
-                                                        form.data.scheduled_slots_wib.filter((_, i) => i !== idx),
-                                                    )
+                                                    form.setData('scheduled_slots_wib', [...form.data.scheduled_slots_wib, ''])
                                                 }
-                                                className="text-rose-600 hover:underline"
+                                                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-medium hover:bg-slate-50"
                                             >
-                                                Hapus
+                                                + Tambah Slot Manual
                                             </button>
-                                        )}
-                                    </div>
-                                ))}
-                                <button
-                                    type="button"
-                                    onClick={() => form.setData('scheduled_slots_wib', [...form.data.scheduled_slots_wib, ''])}
-                                    className="px-3 py-1.5 rounded-lg border border-emerald-400 text-emerald-700 font-medium hover:bg-emerald-50"
-                                >
-                                    + Tambah Slot Jadwal
-                                </button>
+                                        </>
+                                    )}
+                                    {form.data.scheduled_slots_wib.length > 1 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => form.setData('scheduled_slots_wib', [''])}
+                                            className="ml-auto text-[11px] text-rose-600 hover:underline"
+                                        >
+                                            Reset Semua Slot
+                                        </button>
+                                    )}
+                                </div>
                             </div>
                         )}
 
                         {form.data.schedule_mode === 'recurring' && (
-                            <div className="space-y-3 rounded-lg bg-slate-50 border border-slate-200 p-4">
+                            <div className="space-y-3 rounded-xl bg-[#F8FAFE] border border-[#E2E7F5] p-4">
                                 <div>
                                     <div className="font-semibold text-slate-800 mb-1.5">Pilih Hari Aktif:</div>
                                     <div className="flex flex-wrap gap-1.5">
@@ -751,7 +903,7 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
                                                     }}
                                                     className={`px-3 py-1.5 rounded-lg border font-medium ${
                                                         active
-                                                            ? 'bg-emerald-600 text-white border-emerald-600'
+                                                            ? 'bg-indigo-700 text-white border-indigo-700'
                                                             : 'bg-white text-slate-700 border-slate-300'
                                                     }`}
                                                 >
@@ -762,8 +914,53 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
                                     </div>
                                 </div>
 
-                                <div className="space-y-1.5">
-                                    <div className="font-semibold text-slate-800">Jam Kirim per Hari (WIB, maks 4 jam):</div>
+                                <div className="space-y-2">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="font-semibold text-slate-800">
+                                            Jam Kirim per Hari (WIB · {form.data.times_wib.length}/{MAX_RECURRING_TIMES_PER_DAY} jam):
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            <span className="text-[11px] text-slate-500">Tiap 1 jam:</span>
+                                            <input
+                                                type="time"
+                                                value={recurringRangeStart}
+                                                onChange={(e) => setRecurringRangeStart(e.target.value)}
+                                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                                            />
+                                            <span className="text-[11px] text-slate-400">s/d</span>
+                                            <input
+                                                type="time"
+                                                value={recurringRangeEnd}
+                                                onChange={(e) => setRecurringRangeEnd(e.target.value)}
+                                                className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px]"
+                                            />
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const generated = generateHourlyRangeTimes(
+                                                        recurringRangeStart,
+                                                        recurringRangeEnd,
+                                                    );
+                                                    if (generated.length > 0) {
+                                                        form.setData('times_wib', generated);
+                                                    }
+                                                }}
+                                                className="px-2.5 py-1 rounded-lg bg-indigo-700 text-white text-[11px] font-semibold hover:bg-indigo-800"
+                                            >
+                                                Isi Tiap 1 Jam
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    form.setData('times_wib', generateHourlyRangeTimes('00:00', '23:00'))
+                                                }
+                                                className="px-2.5 py-1 rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 text-[11px] font-semibold hover:bg-indigo-100"
+                                            >
+                                                24 Jam Penuh
+                                            </button>
+                                        </div>
+                                    </div>
+
                                     <div className="flex flex-wrap gap-2 items-center">
                                         {form.data.times_wib.map((t, idx) => (
                                             <div key={idx} className="flex items-center gap-1">
@@ -786,20 +983,28 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
                                                                 form.data.times_wib.filter((_, i) => i !== idx),
                                                             )
                                                         }
-                                                        className="text-rose-600 text-[11px]"
+                                                        className="text-rose-600 text-[11px] px-1 hover:bg-rose-50 rounded"
                                                     >
                                                         &times;
                                                     </button>
                                                 )}
                                             </div>
                                         ))}
-                                        {form.data.times_wib.length < 4 && (
+                                        {form.data.times_wib.length < MAX_RECURRING_TIMES_PER_DAY && (
                                             <button
                                                 type="button"
-                                                onClick={() => form.setData('times_wib', [...form.data.times_wib, '19:00'])}
-                                                className="px-2.5 py-1.5 rounded-lg border border-emerald-400 text-emerald-700 hover:bg-emerald-50"
+                                                onClick={() => {
+                                                    const lastTime =
+                                                        form.data.times_wib[form.data.times_wib.length - 1] ?? '08:00';
+                                                    const nextTime = addOneHourToTime(lastTime, form.data.times_wib);
+                                                    if (nextTime) {
+                                                        form.setData('times_wib', [...form.data.times_wib, nextTime]);
+                                                    }
+                                                }}
+                                                className="px-2.5 py-1.5 rounded-lg border border-indigo-300 bg-indigo-50 text-indigo-800 font-semibold hover:bg-indigo-100"
                                             >
-                                                + Tambah Jam
+                                                <i className="fa-solid fa-plus mr-1" aria-hidden="true" />
+                                                Tambah (+1 Jam)
                                             </button>
                                         )}
                                     </div>
@@ -877,8 +1082,9 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
                             </div>
                         </dl>
 
-                        <div className="rounded-lg bg-sky-50 border border-sky-200 p-3 text-sky-900">
-                            Pengiriman otomatis mematuhi <strong>Pacing 5 Lapis</strong> nomor WA ini (jeda acak, istirahat batch, kuota per jam/harian gabungan, jam kirim WIB, serta rem darurat error beruntun).
+                        <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3.5 text-indigo-950">
+                            <i className="fa-solid fa-clock text-indigo-600 mr-1.5" aria-hidden="true" />
+                            Forward Grup berjalan <strong>24 jam tanpa pembatasan jam kerja</strong>, namun tetap mematuhi jeda acak, istirahat batch, kuota per jam/harian gabungan, serta rem darurat error beruntun.
                         </div>
 
                         <div className="flex justify-between items-center">

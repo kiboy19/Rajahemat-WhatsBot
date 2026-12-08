@@ -528,4 +528,90 @@ class GroupForwardingTest extends TestCase
             'schedule_mode' => GroupForwardJob::MODE_NOW,
         ])->assertSessionHasErrors('source_provider_message_id');
     }
+
+    public function test_group_forward_ignores_working_hours_window_and_supports_24_hourly_recurring_times(): void
+    {
+        Queue::fake();
+
+        $owner = User::factory()->owner()->create();
+        // Account configured with a strict 09:00-10:00 WIB window (so outside working hours almost all day)
+        $account = $this->makeAccount([
+            'broadcast_window_start' => '09:00:00',
+            'broadcast_window_end' => '10:00:00',
+            'broadcast_hourly_limit' => 30,
+            'broadcast_daily_limit' => 100,
+        ]);
+
+        // 1. OutboundPacingService blocks campaign at 23:30 WIB when enforceSendingWindow = true,
+        //    but ALLOWS group forward at 23:30 WIB when enforceSendingWindow = false!
+        $pacing = app(\App\Domains\Outbound\Services\OutboundPacingService::class);
+        $lateNightUtc = CarbonImmutable::create(2026, 12, 8, 23, 30, 0, 'Asia/Jakarta')->setTimezone('UTC');
+
+        $campaignDecision = $pacing->evaluateBeforeSend($account, 0, 0, 0, $lateNightUtc, enforceSendingWindow: true);
+        $this->assertSame(\App\Domains\Outbound\Data\PacingPreCheckDecision::ACTION_DEFER, $campaignDecision->action);
+        $this->assertSame('quiet_hours', $campaignDecision->reason);
+
+        $forwardDecision = $pacing->evaluateBeforeSend($account, 0, 0, 0, $lateNightUtc, enforceSendingWindow: false);
+        $this->assertSame(\App\Domains\Outbound\Data\PacingPreCheckDecision::ACTION_ALLOW, $forwardDecision->action);
+
+        // 2. Worker actually sends GroupForwardDelivery even when broadcast_window is tight (e.g. 00:01-00:02)
+        $account->update([
+            'broadcast_window_start' => '00:01:00',
+            'broadcast_window_end' => '00:02:00',
+        ]);
+        WhatsappGroup::create([
+            'whatsapp_account_id' => $account->id,
+            'group_jid' => '12036377@g.us',
+            'subject' => 'Grup 24 Jam',
+            'is_announce' => false,
+            'is_member' => true,
+        ]);
+
+        $this->app->instance(WahaGroupGatewayInterface::class, new class implements WahaGroupGatewayInterface
+        {
+            public function listGroups(string $sessionName, int $limit = 200, int $offset = 0): array { return []; }
+            public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 20): array { return []; }
+            public function forwardMessage(string $sessionName, string $chatId, string $messageId): WahaSendResult
+            {
+                return new WahaSendResult('true_12036377@g.us_NIGHT_OK');
+            }
+        });
+
+        $service = app(GroupForwardScheduleService::class);
+        $nowJob = $service->createJob($owner, $account, [
+            'name' => 'Forward 24 Jam',
+            'source_type' => GroupForwardJob::SOURCE_WAHA_CHAT,
+            'source_chat_id' => '12036355@g.us',
+            'source_provider_message_id' => 'false_12036355@g.us_NIGHT1',
+            'target_group_jids' => ['12036377@g.us'],
+            'schedule_mode' => GroupForwardJob::MODE_NOW,
+        ]);
+        $run = app(GroupForwardOrchestratorService::class)->promoteNextQueuedForAccount($account);
+        $this->assertNotNull($run);
+
+        app()->call([new ProcessGroupForwardNextDeliveryJob($run->id), 'handle']);
+        $this->assertDatabaseHas('group_forward_deliveries', [
+            'group_forward_run_id' => $run->id,
+            'group_jid' => '12036377@g.us',
+            'status' => GroupForwardDelivery::STATUS_SUBMITTED,
+            'provider_message_id' => 'true_12036377@g.us_NIGHT_OK',
+        ]);
+
+        // 3. Recurring mode accepts 24 hourly times per day (00:00..23:00)
+        $tomorrowWib = CarbonImmutable::now('Asia/Jakarta')->addDay();
+        $all24Hours = array_map(static fn (int $h): string => sprintf('%02d:00', $h), range(0, 23));
+        $hourlyJob = $service->createJob($owner, $account, [
+            'name' => 'Forward Tiap 1 Jam 24h',
+            'source_type' => GroupForwardJob::SOURCE_WAHA_CHAT,
+            'source_chat_id' => '12036355@g.us',
+            'source_provider_message_id' => 'false_12036355@g.us_HOURLY24',
+            'target_group_jids' => ['12036377@g.us'],
+            'schedule_mode' => GroupForwardJob::MODE_RECURRING,
+            'days_of_week' => [(int) $tomorrowWib->dayOfWeek],
+            'times_wib' => $all24Hours,
+            'start_date' => $tomorrowWib->format('Y-m-d'),
+            'end_date' => $tomorrowWib->format('Y-m-d'),
+        ]);
+        $this->assertCount(24, $hourlyJob->runs);
+    }
 }

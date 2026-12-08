@@ -239,7 +239,9 @@ export function PacingSettingsModal({ account, onClose }: PacingSettingsModalPro
                     </div>
 
                     <div>
-                        <label className="block font-semibold text-[#515678] mb-1">Jam Mulai Kirim (WIB)</label>
+                        <label className="block font-semibold text-[#515678] mb-1">
+                            Jam Mulai Kirim Broadcast (WIB · Forward Grup 24 jam)
+                        </label>
                         <input
                             type="time"
                             value={form.data.broadcast_window_start}
@@ -248,7 +250,9 @@ export function PacingSettingsModal({ account, onClose }: PacingSettingsModalPro
                         />
                     </div>
                     <div>
-                        <label className="block font-semibold text-[#515678] mb-1">Jam Selesai Kirim (WIB)</label>
+                        <label className="block font-semibold text-[#515678] mb-1">
+                            Jam Selesai Kirim Broadcast (WIB)
+                        </label>
                         <input
                             type="time"
                             value={form.data.broadcast_window_end}
