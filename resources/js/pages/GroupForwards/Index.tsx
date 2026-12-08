@@ -127,10 +127,16 @@ export default function GroupForwardsIndex({ accounts, jobs, groups, selectedAcc
                 <p className="text-xs sm:text-sm text-[#515678]">
                     Teruskan pesan dari Inbox atau Chat/Grup WAHA ke grup yang sudah diikuti dengan Pacing 5 Lapis &amp; multi-jadwal.
                 </p>
-                <Link href="/group-forwards/create" className="royale-btn-primary">
-                    <i className="fa-solid fa-plus" aria-hidden="true" />
-                    <span>Buat Jadwal Forward Grup</span>
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                    <Link href="/group-forwards/join" className="royale-btn-soft">
+                        <i className="fa-solid fa-user-group text-indigo-600" aria-hidden="true" />
+                        <span>Auto Join Grup</span>
+                    </Link>
+                    <Link href="/group-forwards/create" className="royale-btn-primary">
+                        <i className="fa-solid fa-plus" aria-hidden="true" />
+                        <span>Buat Jadwal Forward Grup</span>
+                    </Link>
+                </div>
             </div>
 
             {/* Jobs List */}

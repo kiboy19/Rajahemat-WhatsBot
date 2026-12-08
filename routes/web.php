@@ -5,6 +5,7 @@ use App\Domains\Campaigns\Http\Controllers\CampaignController;
 use App\Domains\Catalog\Http\Controllers\CatalogController;
 use App\Domains\Contacts\Http\Controllers\ContactController;
 use App\Domains\GroupForwarding\Http\Controllers\GroupForwardController;
+use App\Domains\GroupForwarding\Http\Controllers\GroupJoinController;
 use App\Domains\Inbox\Http\Controllers\InboxController;
 use App\Domains\Media\Http\Controllers\MediaController;
 use App\Domains\System\Http\Controllers\AuditLogController;
@@ -110,6 +111,13 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         ->name('group-forwards.source-chats');
     Route::get('/group-forwards/source-messages', [GroupForwardController::class, 'sourceMessages'])
         ->name('group-forwards.source-messages');
+    Route::get('/group-forwards/join', [GroupJoinController::class, 'index'])->name('group-joins.index');
+    Route::post('/group-forwards/join', [GroupJoinController::class, 'store'])->name('group-joins.store');
+    Route::get('/group-forwards/join/{batch}', [GroupJoinController::class, 'show'])->name('group-joins.show');
+    Route::post('/group-forwards/join/{batch}/pause', [GroupJoinController::class, 'pause'])->name('group-joins.pause');
+    Route::post('/group-forwards/join/{batch}/resume', [GroupJoinController::class, 'resume'])->name('group-joins.resume');
+    Route::post('/group-forwards/join/{batch}/cancel', [GroupJoinController::class, 'cancel'])->name('group-joins.cancel');
+    Route::post('/group-forwards/join/{batch}/retry-failed', [GroupJoinController::class, 'retryFailed'])->name('group-joins.retry-failed');
     Route::get('/group-forwards/create', [GroupForwardController::class, 'create'])->name('group-forwards.create');
     Route::post('/group-forwards', [GroupForwardController::class, 'store'])->name('group-forwards.store');
     Route::get('/group-forwards/{job}', [GroupForwardController::class, 'show'])->name('group-forwards.show');

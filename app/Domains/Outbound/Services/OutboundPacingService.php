@@ -219,8 +219,12 @@ class OutboundPacingService
         return [$total, $oldest];
     }
 
-    public function hasActiveRunningJobOnAccount(int $accountId, ?int $ignoreCampaignId = null, ?int $ignoreGroupRunId = null): bool
-    {
+    public function hasActiveRunningJobOnAccount(
+        int $accountId,
+        ?int $ignoreCampaignId = null,
+        ?int $ignoreGroupRunId = null,
+        ?int $ignoreGroupJoinBatchId = null,
+    ): bool {
         $hasCampaign = DB::table('campaigns')
             ->where('whatsapp_account_id', $accountId)
             ->where('status', 'running')
@@ -232,10 +236,22 @@ class OutboundPacingService
         }
 
         if (Schema::hasTable('group_forward_runs')) {
-            return DB::table('group_forward_runs')
+            $hasGroupRun = DB::table('group_forward_runs')
                 ->where('whatsapp_account_id', $accountId)
                 ->where('status', 'running')
                 ->when($ignoreGroupRunId !== null, static fn ($q) => $q->where('id', '!=', $ignoreGroupRunId))
+                ->exists();
+
+            if ($hasGroupRun) {
+                return true;
+            }
+        }
+
+        if (Schema::hasTable('group_join_batches')) {
+            return DB::table('group_join_batches')
+                ->where('whatsapp_account_id', $accountId)
+                ->where('status', 'running')
+                ->when($ignoreGroupJoinBatchId !== null, static fn ($q) => $q->where('id', '!=', $ignoreGroupJoinBatchId))
                 ->exists();
         }
 

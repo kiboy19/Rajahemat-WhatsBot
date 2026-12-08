@@ -9,6 +9,8 @@ use App\Domains\Waha\Data\WahaChatEntry;
 use App\Domains\Waha\Data\WahaChatMessage;
 use App\Domains\Waha\Data\WahaContactEntry;
 use App\Domains\Waha\Data\WahaGroupEntry;
+use App\Domains\Waha\Data\WahaGroupJoinInfo;
+use App\Domains\Waha\Data\WahaGroupJoinResult;
 use App\Domains\Waha\Data\WahaLidMapping;
 use App\Domains\Waha\Data\WahaQrCode;
 use App\Domains\Waha\Data\WahaResolvedContact;
@@ -271,6 +273,96 @@ class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterf
         $this->throwIfFailed($response, ambiguousOnServerError: true);
 
         return $this->buildSendResult($response);
+    }
+
+    public function getGroupJoinInfo(string $sessionName, string $inviteCodeOrUrl): ?WahaGroupJoinInfo
+    {
+        $response = $this->request(fn (PendingRequest $http) => $http->get(
+            "/api/{$sessionName}/groups/join-info",
+            ['code' => $inviteCodeOrUrl],
+        ));
+
+        if ($response->failed()) {
+            return null;
+        }
+
+        $data = $this->jsonArray($response);
+        if ($data === []) {
+            return null;
+        }
+
+        $jid = $this->firstNonEmptyString(
+            is_string($data['id'] ?? null) ? $data['id'] : null,
+            is_string($data['jid'] ?? null) ? $data['jid'] : null,
+            is_string($data['JID'] ?? null) ? $data['JID'] : null,
+            is_array($data['id'] ?? null) && is_string($data['id']['_serialized'] ?? null) ? $data['id']['_serialized'] : null,
+        );
+
+        $subject = $this->firstNonEmptyString(
+            $data['subject'] ?? null,
+            $data['name'] ?? null,
+            $data['Name'] ?? null,
+        );
+
+        $isAnnounce = (bool) ($data['announce'] ?? $data['IsAnnounce'] ?? $data['isAnnounce'] ?? false);
+        $participantCount = null;
+        if (is_numeric($data['size'] ?? null)) {
+            $participantCount = (int) $data['size'];
+        } elseif (is_numeric($data['ParticipantCount'] ?? null)) {
+            $participantCount = (int) $data['ParticipantCount'];
+        } elseif (is_array($data['participants'] ?? null)) {
+            $participantCount = count($data['participants']);
+        }
+
+        return new WahaGroupJoinInfo(
+            groupJid: $jid !== null && str_ends_with(strtolower($jid), '@g.us') ? $jid : null,
+            subject: $subject !== null ? mb_substr($subject, 0, 255) : null,
+            isAnnounce: $isAnnounce,
+            participantCount: $participantCount,
+        );
+    }
+
+    public function joinGroup(string $sessionName, string $inviteCodeOrUrl): WahaGroupJoinResult
+    {
+        $response = $this->request(fn (PendingRequest $http) => $http->post(
+            "/api/{$sessionName}/groups/join",
+            ['code' => $inviteCodeOrUrl],
+        ));
+
+        $this->throwIfFailed($response, ambiguousOnServerError: false);
+
+        $data = $this->jsonArray($response);
+        $rawBody = trim((string) $response->body());
+
+        $jid = $this->firstNonEmptyString(
+            is_string($data['id'] ?? null) ? $data['id'] : null,
+            is_string($data['jid'] ?? null) ? $data['jid'] : null,
+            is_string($data['JID'] ?? null) ? $data['JID'] : null,
+            is_array($data['id'] ?? null) && is_string($data['id']['_serialized'] ?? null) ? $data['id']['_serialized'] : null,
+        );
+
+        if ($jid === null && preg_match('/([0-9\-]+@g\.us)/i', $rawBody, $m) === 1) {
+            $jid = $m[1];
+        }
+
+        $rawMessage = $this->firstNonEmptyString(
+            $data['message'] ?? null,
+            $data['status'] ?? null,
+            $rawBody !== '' ? mb_substr($rawBody, 0, 300) : null,
+        );
+
+        $lowerMsg = strtolower((string) $rawMessage);
+        $pendingApproval = $response->status() === 202
+            || str_contains($lowerMsg, 'approval')
+            || str_contains($lowerMsg, 'join request')
+            || str_contains($lowerMsg, 'pending_approval')
+            || str_contains($lowerMsg, 'awaiting');
+
+        return new WahaGroupJoinResult(
+            groupJid: $jid !== null && str_ends_with(strtolower($jid), '@g.us') ? $jid : null,
+            pendingApproval: $pendingApproval,
+            rawMessage: $rawMessage,
+        );
     }
 
     public function listContacts(string $sessionName, int $limit = 500, int $offset = 0): array

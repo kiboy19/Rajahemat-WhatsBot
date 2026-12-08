@@ -8,6 +8,8 @@ use App\Models\CampaignRecipient;
 use App\Models\GroupForwardDelivery;
 use App\Models\GroupForwardJob;
 use App\Models\GroupForwardRun;
+use App\Models\GroupJoinBatch;
+use App\Models\GroupJoinItem;
 use App\Models\WhatsappAccount;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -46,14 +48,20 @@ class PostRestoreLockCommand extends Command
                 ])
                 ->count()
             : 0;
+        $pendingGroupJoinCount = Schema::hasTable('group_join_batches')
+            ? GroupJoinBatch::query()
+                ->whereIn('status', [GroupJoinBatch::STATUS_RUNNING, GroupJoinBatch::STATUS_QUEUED])
+                ->count()
+            : 0;
 
         if ($dryRun) {
             $this->info(sprintf(
-                '[DRY RUN] Would lock %d account(s), pause %d active/queued campaign(s), pause %d pending recipient(s), and pause %d active/scheduled group forward run(s).',
+                '[DRY RUN] Would lock %d account(s), pause %d active/queued campaign(s), pause %d pending recipient(s), pause %d active/scheduled group forward run(s), and pause %d group join batch(es).',
                 $accountCount,
                 count($activeCampaignIds),
                 $pendingRecipientCount,
                 $pendingGroupRunCount,
+                $pendingGroupJoinCount,
             ));
 
             return self::SUCCESS;
@@ -129,6 +137,33 @@ class PostRestoreLockCommand extends Command
                 }
             }
 
+            $pausedGroupJoins = 0;
+            if (Schema::hasTable('group_join_batches')) {
+                $joinBatchIds = GroupJoinBatch::query()
+                    ->whereIn('status', [GroupJoinBatch::STATUS_RUNNING, GroupJoinBatch::STATUS_QUEUED])
+                    ->pluck('id')
+                    ->all();
+
+                if ($joinBatchIds !== []) {
+                    $pausedGroupJoins = GroupJoinBatch::query()
+                        ->whereIn('id', $joinBatchIds)
+                        ->update([
+                            'status' => GroupJoinBatch::STATUS_PAUSED,
+                            'paused_reason' => 'post_restore_lock',
+                            'next_dispatch_at' => null,
+                            'updated_at' => $now,
+                        ]);
+
+                    GroupJoinItem::query()
+                        ->whereIn('group_join_batch_id', $joinBatchIds)
+                        ->where('status', GroupJoinItem::STATUS_PENDING)
+                        ->update([
+                            'status' => GroupJoinItem::STATUS_PAUSED,
+                            'updated_at' => $now,
+                        ]);
+                }
+            }
+
             AuditLog::create([
                 'action' => 'system.post_restore_lock',
                 'metadata' => [
@@ -136,6 +171,7 @@ class PostRestoreLockCommand extends Command
                     'paused_campaigns' => $pausedCampaigns,
                     'paused_recipients' => $pausedRecipients,
                     'paused_group_runs' => $pausedGroupRuns,
+                    'paused_group_joins' => $pausedGroupJoins,
                 ],
                 'created_at' => $now,
             ]);
@@ -145,15 +181,17 @@ class PostRestoreLockCommand extends Command
                 'paused_campaigns' => $pausedCampaigns,
                 'paused_recipients' => $pausedRecipients,
                 'paused_group_runs' => $pausedGroupRuns,
+                'paused_group_joins' => $pausedGroupJoins,
             ];
         });
 
         $this->info(sprintf(
-            'Post-restore lock applied: accounts_locked=%d campaigns_paused=%d recipients_paused=%d group_runs_paused=%d',
+            'Post-restore lock applied: accounts_locked=%d campaigns_paused=%d recipients_paused=%d group_runs_paused=%d group_joins_paused=%d',
             $stats['locked_accounts'],
             $stats['paused_campaigns'],
             $stats['paused_recipients'],
             $stats['paused_group_runs'],
+            $stats['paused_group_joins'],
         ));
 
         return self::SUCCESS;

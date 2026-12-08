@@ -13,6 +13,8 @@ use App\Domains\Waha\Data\NormalizedWahaEvent;
 use App\Domains\Waha\Data\WahaChatEntry;
 use App\Domains\Waha\Data\WahaChatMessage;
 use App\Domains\Waha\Data\WahaGroupEntry;
+use App\Domains\Waha\Data\WahaGroupJoinInfo;
+use App\Domains\Waha\Data\WahaGroupJoinResult;
 use App\Domains\Waha\Data\WahaSendResult;
 use App\Domains\Waha\Exceptions\WahaAmbiguousTimeoutException;
 use App\Domains\Waha\Exceptions\WahaClientException;
@@ -128,6 +130,16 @@ class GroupForwardingTest extends TestCase
             public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 20): array
             {
                 return [];
+            }
+
+            public function getGroupJoinInfo(string $sessionName, string $inviteCodeOrUrl): ?WahaGroupJoinInfo
+            {
+                return null;
+            }
+
+            public function joinGroup(string $sessionName, string $inviteCodeOrUrl): WahaGroupJoinResult
+            {
+                return new WahaGroupJoinResult('12036301@g.us');
             }
         });
 
@@ -337,6 +349,8 @@ class GroupForwardingTest extends TestCase
         {
             public function listGroups(string $sessionName, int $limit = 200, int $offset = 0): array { return []; }
             public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 20): array { return []; }
+            public function getGroupJoinInfo(string $sessionName, string $inviteCodeOrUrl): ?WahaGroupJoinInfo { return null; }
+            public function joinGroup(string $sessionName, string $inviteCodeOrUrl): WahaGroupJoinResult { return new WahaGroupJoinResult('12036301@g.us'); }
             public function forwardMessage(string $sessionName, string $chatId, string $messageId): WahaSendResult
             {
                 if ($chatId === '12036301@g.us') {
@@ -485,6 +499,9 @@ class GroupForwardingTest extends TestCase
             {
                 return [new WahaChatMessage('false_12036388@g.us_GRPMSG1', false, 'Info promo grup', CarbonImmutable::now('UTC'), true, 'image/jpeg', 'Budi')];
             }
+
+            public function getGroupJoinInfo(string $sessionName, string $inviteCodeOrUrl): ?WahaGroupJoinInfo { return null; }
+            public function joinGroup(string $sessionName, string $inviteCodeOrUrl): WahaGroupJoinResult { return new WahaGroupJoinResult('12036301@g.us'); }
         });
 
         // Admin gets 403
@@ -571,6 +588,8 @@ class GroupForwardingTest extends TestCase
         {
             public function listGroups(string $sessionName, int $limit = 200, int $offset = 0): array { return []; }
             public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 20): array { return []; }
+            public function getGroupJoinInfo(string $sessionName, string $inviteCodeOrUrl): ?WahaGroupJoinInfo { return null; }
+            public function joinGroup(string $sessionName, string $inviteCodeOrUrl): WahaGroupJoinResult { return new WahaGroupJoinResult('12036301@g.us'); }
             public function forwardMessage(string $sessionName, string $chatId, string $messageId): WahaSendResult
             {
                 return new WahaSendResult('true_12036377@g.us_NIGHT_OK');
