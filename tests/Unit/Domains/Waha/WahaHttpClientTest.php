@@ -439,4 +439,34 @@ class WahaHttpClientTest extends TestCase
         $this->expectException(WahaAmbiguousTimeoutException::class);
         $groupGateway->forwardMessage('rajahemat_cs_1', '1203630111@g.us', 'false_62812@c.us_SRC1');
     }
+
+    public function test_join_group_and_get_group_join_info_parse_waha_responses(): void
+    {
+        Http::fake([
+            'http://waha.internal:3000/api/rajahemat_cs_1/groups/join-info*' => Http::response([
+                'JID' => '1203630555@g.us',
+                'Name' => 'Grup Jual Beli Jogja',
+                'IsAnnounce' => false,
+                'ParticipantCount' => 88,
+            ], 200),
+            'http://waha.internal:3000/api/rajahemat_cs_1/groups/join' => Http::sequence()
+                ->push(['id' => '1203630555@g.us'], 201)
+                ->push(['message' => 'Membership approval pending'], 202),
+        ]);
+
+        $groupGateway = app(WahaGroupGatewayInterface::class);
+        $info = $groupGateway->getGroupJoinInfo('rajahemat_cs_1', 'https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv');
+        $this->assertNotNull($info);
+        $this->assertSame('1203630555@g.us', $info->groupJid);
+        $this->assertSame('Grup Jual Beli Jogja', $info->subject);
+        $this->assertFalse($info->isAnnounce);
+        $this->assertSame(88, $info->participantCount);
+
+        $joined = $groupGateway->joinGroup('rajahemat_cs_1', 'https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv');
+        $this->assertSame('1203630555@g.us', $joined->groupJid);
+        $this->assertFalse($joined->pendingApproval);
+
+        $pending = $groupGateway->joinGroup('rajahemat_cs_1', 'https://chat.whatsapp.com/ZyXwVuTsRqPoNmLkJiHgFe');
+        $this->assertTrue($pending->pendingApproval);
+    }
 }
