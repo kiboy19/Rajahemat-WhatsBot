@@ -87,28 +87,7 @@ class OutboundPacingService
             }
         }
 
-        // 3. Combined daily quota check (WIB calendar day)
-        $dailyLimit = max(1, (int) ($account->broadcast_daily_limit ?: 100));
-        $startOfDayWibUtc = $now->setTimezone($tz)->startOfDay()->setTimezone('UTC');
-        $sentToday = $this->countSentSince($account->id, $startOfDayWibUtc);
-
-        if ($sentToday >= $dailyLimit) {
-            if ($enforceSendingWindow) {
-                [$startH, $startM, $startS] = $this->parseTimeParts($windowStart);
-                $tomorrowStart = $now->setTimezone($tz)->addDay()->setTime($startH, $startM, $startS);
-            } else {
-                $tomorrowStart = $now->setTimezone($tz)->addDay()->startOfDay();
-            }
-            $label = $tomorrowStart->format('H:i');
-
-            return PacingPreCheckDecision::defer(
-                reason: 'daily_quota_reached',
-                nextDispatchAtUtc: $tomorrowStart->setTimezone('UTC'),
-                statusNote: "Kuota harian tercapai ({$sentToday}/{$dailyLimit}) — lanjut otomatis besok pukul {$label} WIB.",
-            );
-        }
-
-        // 4. Combined hourly quota check (rolling 60-minute window)
+        // 3. Combined hourly quota check (rolling 60-minute window; no daily quota cap)
         $hourlyLimit = max(1, (int) ($account->broadcast_hourly_limit ?: 30));
         $hourAgoUtc = $now->subHour();
         [$sentLastHour, $oldestInHourUtc] = $this->countAndOldestSentSince($account->id, $hourAgoUtc);

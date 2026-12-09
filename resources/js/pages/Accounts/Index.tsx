@@ -257,8 +257,7 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
                                         {Math.round((account.broadcast_batch_cooldown_max_sec ?? 900) / 60)} mnt /{' '}
                                         {account.broadcast_batch_size ?? 15} pesan · Kuota{' '}
                                         <strong>
-                                            {account.broadcast_hourly_limit ?? 30}/jam,{' '}
-                                            {account.broadcast_daily_limit ?? 100}/hari
+                                            {account.broadcast_hourly_limit ?? 30}/jam · Tanpa batas harian
                                         </strong>{' '}
                                         ({account.broadcast_window_start ?? '08:00'}&ndash;
                                         {account.broadcast_window_end ?? '20:30'} WIB)

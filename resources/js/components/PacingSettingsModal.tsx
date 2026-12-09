@@ -105,7 +105,7 @@ export function PacingSettingsModal({ account, onClose }: PacingSettingsModalPro
                                 <span>Pemulihan / Super Aman</span>
                             </div>
                             <div className="text-[11px] text-amber-800 mt-1 leading-relaxed">
-                                Jeda 45–90 dtk · Istirahat 15–20 mnt / 10 pesan · 20/jam · 50/hari
+                                Jeda 45–90 dtk · Istirahat 15–20 mnt / 10 pesan · 20/jam · Tanpa batas harian
                             </div>
                         </button>
                         <button
@@ -118,7 +118,7 @@ export function PacingSettingsModal({ account, onClose }: PacingSettingsModalPro
                                 <span>Normal (Akun Matang)</span>
                             </div>
                             <div className="text-[11px] text-indigo-800 mt-1 leading-relaxed">
-                                Jeda 30–60 dtk · Istirahat 10–15 mnt / 15 pesan · 30/jam · 100/hari
+                                Jeda 30–60 dtk · Istirahat 10–15 mnt / 15 pesan · 30/jam · Tanpa batas harian
                             </div>
                         </button>
                     </div>
@@ -227,15 +227,11 @@ export function PacingSettingsModal({ account, onClose }: PacingSettingsModalPro
                         />
                     </div>
                     <div>
-                        <label className="block font-semibold text-[#515678] mb-1">Kuota Maks. Per Hari (10–500)</label>
-                        <input
-                            type="number"
-                            min={10}
-                            max={500}
-                            value={form.data.broadcast_daily_limit}
-                            onChange={(e) => form.setData('broadcast_daily_limit', Number(e.target.value))}
-                            className="royale-input w-full py-1.5 text-xs"
-                        />
+                        <label className="block font-semibold text-[#515678] mb-1">Kuota Batas Harian</label>
+                        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 flex items-center gap-1.5">
+                            <i className="fa-solid fa-infinity" aria-hidden="true" />
+                            <span>Tidak Dibatasi (Tanpa Kuota Harian)</span>
+                        </div>
                     </div>
 
                     <div>

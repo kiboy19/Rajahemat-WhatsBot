@@ -126,7 +126,7 @@ class OutboundPacingServiceTest extends TestCase
         $this->assertSame('hourly_quota_reached', $dHour->reason);
         $this->assertSame('2026-12-05T05:25:10+00:00', $dHour->nextDispatchAtUtc?->toIso8601String());
 
-        // Add 1 earlier send today (outside 60-min window) -> hits daily limit (3/3) -> defer to tomorrow 08:00 WIB
+        // Add 1 earlier send today (outside 60-min window) -> daily quota is disabled (unlimited) so only hourly limit applies!
         $c3 = Contact::create([
             'whatsapp_account_id' => $account->id,
             'external_chat_id' => '628120000003@c.us',
@@ -140,10 +140,10 @@ class OutboundPacingServiceTest extends TestCase
             'submitted_at' => $nowUtc->subHours(3), // 09:00 WIB same day
         ]);
 
-        $dDaily = $service->evaluateBeforeSend($account, 0, 3, 0, $nowUtc);
-        $this->assertSame(PacingPreCheckDecision::ACTION_DEFER, $dDaily->action);
-        $this->assertSame('daily_quota_reached', $dDaily->reason);
-        $this->assertSame('2026-12-06T01:00:00+00:00', $dDaily->nextDispatchAtUtc?->toIso8601String());
+        // Once the rolling 60-min window clears (05:30 UTC), sending is allowed even though 3 >= broadcast_daily_limit (3)
+        $afterHourUtc = CarbonImmutable::parse('2026-12-05 05:30:00', 'UTC');
+        $dAfter = $service->evaluateBeforeSend($account, 0, 3, 0, $afterHourUtc);
+        $this->assertSame(PacingPreCheckDecision::ACTION_ALLOW, $dAfter->action);
     }
 
     public function test_post_send_plan_returns_micro_delay_then_batch_cooldown_with_reset(): void

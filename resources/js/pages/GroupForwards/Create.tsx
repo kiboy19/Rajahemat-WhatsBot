@@ -1084,7 +1084,7 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
 
                         <div className="rounded-xl bg-indigo-50 border border-indigo-200 p-3.5 text-indigo-950">
                             <i className="fa-solid fa-clock text-indigo-600 mr-1.5" aria-hidden="true" />
-                            Forward Grup berjalan <strong>24 jam tanpa pembatasan jam kerja</strong>, namun tetap mematuhi jeda acak, istirahat batch, kuota per jam/harian gabungan, serta rem darurat error beruntun.
+                            Forward Grup berjalan <strong>24 jam tanpa pembatasan jam kerja &amp; tanpa kuota harian</strong>, namun tetap mematuhi jeda acak, istirahat batch, kuota per jam gabungan, serta rem darurat error beruntun.
                         </div>
 
                         <div className="flex justify-between items-center">
