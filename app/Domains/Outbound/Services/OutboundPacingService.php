@@ -195,6 +195,23 @@ class OutboundPacingService
             }
         }
 
+        if (Schema::hasTable('contact_forward_deliveries')) {
+            $contactStats = DB::table('contact_forward_deliveries')
+                ->where('whatsapp_account_id', $accountId)
+                ->whereNotNull('submitted_at')
+                ->where('submitted_at', '>=', $sinceUtc)
+                ->selectRaw('COUNT(*) as cnt, MIN(submitted_at) as oldest')
+                ->first();
+
+            $total += (int) ($contactStats?->cnt ?? 0);
+            if ($contactStats?->oldest !== null) {
+                $contactOldest = CarbonImmutable::parse((string) $contactStats->oldest, 'UTC');
+                if ($oldest === null || $contactOldest->lessThan($oldest)) {
+                    $oldest = $contactOldest;
+                }
+            }
+        }
+
         return [$total, $oldest];
     }
 
@@ -203,6 +220,7 @@ class OutboundPacingService
         ?int $ignoreCampaignId = null,
         ?int $ignoreGroupRunId = null,
         ?int $ignoreGroupJoinBatchId = null,
+        ?int $ignoreContactRunId = null,
     ): bool {
         $hasCampaign = DB::table('campaigns')
             ->where('whatsapp_account_id', $accountId)
@@ -222,6 +240,18 @@ class OutboundPacingService
                 ->exists();
 
             if ($hasGroupRun) {
+                return true;
+            }
+        }
+
+        if (Schema::hasTable('contact_forward_runs')) {
+            $hasContactRun = DB::table('contact_forward_runs')
+                ->where('whatsapp_account_id', $accountId)
+                ->where('status', 'running')
+                ->when($ignoreContactRunId !== null, static fn ($q) => $q->where('id', '!=', $ignoreContactRunId))
+                ->exists();
+
+            if ($hasContactRun) {
                 return true;
             }
         }

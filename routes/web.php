@@ -3,6 +3,8 @@
 use App\Domains\Automation\Http\Controllers\BotConfigController;
 use App\Domains\Campaigns\Http\Controllers\CampaignController;
 use App\Domains\Catalog\Http\Controllers\CatalogController;
+use App\Domains\ContactForwarding\Http\Controllers\ContactForwardController;
+use App\Domains\ContactForwarding\Http\Controllers\ContactGroupController;
 use App\Domains\Contacts\Http\Controllers\ContactController;
 use App\Domains\GroupForwarding\Http\Controllers\GroupForwardController;
 use App\Domains\GroupForwarding\Http\Controllers\GroupJoinController;
@@ -136,4 +138,25 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::post('/group-forwards/{job}/runs/{run}/cancel', [GroupForwardController::class, 'cancelRun'])->name('group-forwards.runs.cancel');
     Route::post('/group-forwards/{job}/runs/{run}/retry-failed', [GroupForwardController::class, 'retryFailedRun'])->name('group-forwards.runs.retry-failed');
     Route::post('/group-forwards/{job}/deliveries/{delivery}/resolve', [GroupForwardController::class, 'resolveDelivery'])->name('group-forwards.deliveries.resolve');
+
+    // Contact Groups (Segmen Kontak Pelanggan) & Forward Kontak Distribusi Acak
+    Route::post('/contact-groups', [ContactGroupController::class, 'store'])->name('contact-groups.store');
+    Route::patch('/contact-groups/{contactGroup}', [ContactGroupController::class, 'update'])->name('contact-groups.update');
+    Route::post('/contact-groups/{contactGroup}/members', [ContactGroupController::class, 'syncMembers'])->name('contact-groups.members.sync');
+    Route::delete('/contact-groups/{contactGroup}', [ContactGroupController::class, 'destroy'])->name('contact-groups.destroy');
+
+    Route::get('/contact-forwards', [ContactForwardController::class, 'index'])->name('contact-forwards.index');
+    Route::post('/contact-forwards/preview-schedule', [ContactForwardController::class, 'previewSchedule'])
+        ->middleware('throttle:30,1')
+        ->name('contact-forwards.preview-schedule');
+    Route::post('/contact-forwards', [ContactForwardController::class, 'store'])->name('contact-forwards.store');
+    Route::get('/contact-forwards/{contactForwardJob}', [ContactForwardController::class, 'show'])->name('contact-forwards.show');
+    Route::post('/contact-forwards/{contactForwardJob}/pause', [ContactForwardController::class, 'pause'])->name('contact-forwards.pause');
+    Route::post('/contact-forwards/{contactForwardJob}/resume', [ContactForwardController::class, 'resume'])->name('contact-forwards.resume');
+    Route::post('/contact-forwards/{contactForwardJob}/cancel', [ContactForwardController::class, 'cancel'])->name('contact-forwards.cancel');
+    Route::post('/contact-forwards/runs/{run}/pause', [ContactForwardController::class, 'pauseRun'])->name('contact-forwards.runs.pause');
+    Route::post('/contact-forwards/runs/{run}/resume', [ContactForwardController::class, 'resumeRun'])->name('contact-forwards.runs.resume');
+    Route::post('/contact-forwards/runs/{run}/cancel', [ContactForwardController::class, 'cancelRun'])->name('contact-forwards.runs.cancel');
+    Route::post('/contact-forwards/runs/{run}/retry-failed', [ContactForwardController::class, 'retryFailedRun'])->name('contact-forwards.runs.retry-failed');
+    Route::post('/contact-forwards/deliveries/{delivery}/resolve', [ContactForwardController::class, 'resolveDelivery'])->name('contact-forwards.deliveries.resolve');
 });

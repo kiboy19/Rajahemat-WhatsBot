@@ -9,6 +9,8 @@ use App\Domains\Waha\Data\NormalizedWahaEvent;
 use App\Domains\Waha\Services\WhatsappAccountSessionService;
 use App\Models\Campaign;
 use App\Models\CampaignRecipient;
+use App\Models\ContactForwardDelivery;
+use App\Models\ContactForwardRun;
 use App\Models\Conversation;
 use App\Models\GroupForwardDelivery;
 use App\Models\GroupForwardRun;
@@ -112,7 +114,13 @@ class InboundEventHandler
                 ->lockForUpdate()
                 ->first();
 
-            if ($message === null && $recipient === null && $groupDelivery === null) {
+            $contactDelivery = ContactForwardDelivery::query()
+                ->where('whatsapp_account_id', $account->id)
+                ->where('provider_message_id', $event->providerMessageId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($message === null && $recipient === null && $groupDelivery === null && $contactDelivery === null) {
                 return false;
             }
 
@@ -203,6 +211,39 @@ class InboundEventHandler
                     }
                 } elseif ($event->ackLevel === 1 && $groupDelivery->ack_level === null) {
                     $groupDelivery->update(['ack_level' => 1]);
+                }
+            }
+
+            if ($contactDelivery !== null) {
+                if ($event->ackLevel < 0) {
+                    if ($contactDelivery->status !== ContactForwardDelivery::STATUS_CONFIRMED) {
+                        $contactDelivery->update([
+                            'status' => ContactForwardDelivery::STATUS_FAILED,
+                            'ack_level' => $event->ackLevel,
+                            'skip_or_fail_reason' => 'ack_error',
+                            'last_error' => "WAHA ACK error ({$event->ackLevel})",
+                        ]);
+
+                        ContactForwardRun::query()
+                            ->whereKey($contactDelivery->contact_forward_run_id)
+                            ->where('status', ContactForwardRun::STATUS_COMPLETED)
+                            ->update([
+                                'status' => ContactForwardRun::STATUS_COMPLETED_WITH_ERRORS,
+                                'updated_at' => now('UTC'),
+                            ]);
+                    }
+                } elseif ($event->ackLevel >= 2) {
+                    if (in_array($contactDelivery->status, [ContactForwardDelivery::STATUS_SUBMITTED, ContactForwardDelivery::STATUS_NEEDS_REVIEW], true)) {
+                        $contactDelivery->update([
+                            'status' => ContactForwardDelivery::STATUS_CONFIRMED,
+                            'ack_level' => max((int) ($contactDelivery->ack_level ?? 0), $event->ackLevel),
+                            'confirmed_at' => $contactDelivery->confirmed_at ?? now('UTC'),
+                        ]);
+                    } elseif ($contactDelivery->status === ContactForwardDelivery::STATUS_CONFIRMED && ($contactDelivery->ack_level === null || $event->ackLevel > $contactDelivery->ack_level)) {
+                        $contactDelivery->update(['ack_level' => $event->ackLevel]);
+                    }
+                } elseif ($event->ackLevel === 1 && $contactDelivery->ack_level === null) {
+                    $contactDelivery->update(['ack_level' => 1]);
                 }
             }
 

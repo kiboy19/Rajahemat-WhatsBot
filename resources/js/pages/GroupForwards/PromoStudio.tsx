@@ -67,6 +67,7 @@ interface StagedResult {
     banner_url: string | null;
     template_id: number | null;
     forward_create_url: string;
+    contact_forward_create_url: string;
 }
 
 interface Props {
@@ -865,6 +866,8 @@ export default function PromoStudio({ accounts, templates, activeTemplateId = nu
             setStagedResult({
                 ...staged,
                 forward_create_url: json.forward_create_url || '/group-forwards/create?from_promo_studio=1',
+                contact_forward_create_url:
+                    json.contact_forward_create_url || '/contact-forwards?from_promo_studio=1',
             });
 
             if (staged.template_id) {
@@ -913,13 +916,22 @@ export default function PromoStudio({ accounts, templates, activeTemplateId = nu
 
                 <div className="flex flex-wrap items-center gap-2">
                     {activeTemplate?.last_staged_provider_message_id && (
-                        <Link
-                            href={`/group-forwards/create?staged_template_id=${activeTemplate.id}`}
-                            className="royale-btn-emerald py-1.5 px-3.5 text-xs"
-                        >
-                            <i className="fa-solid fa-share-from-square" aria-hidden="true" />
-                            <span>Forward Ulang Master Terakhir</span>
-                        </Link>
+                        <>
+                            <Link
+                                href={`/group-forwards/create?staged_template_id=${activeTemplate.id}`}
+                                className="royale-btn-soft py-1.5 px-3 text-xs border-emerald-200 text-emerald-800"
+                            >
+                                <i className="fa-solid fa-users-rectangle text-emerald-600" aria-hidden="true" />
+                                <span>Forward ke Grup</span>
+                            </Link>
+                            <Link
+                                href={`/contact-forwards?staged_template_id=${activeTemplate.id}`}
+                                className="royale-btn-emerald py-1.5 px-3 text-xs"
+                            >
+                                <i className="fa-solid fa-paper-plane" aria-hidden="true" />
+                                <span>Forward ke Kontak</span>
+                            </Link>
+                        </>
                     )}
                     <button
                         type="button"
@@ -1663,13 +1675,24 @@ export default function PromoStudio({ accounts, templates, activeTemplateId = nu
                                             WAHA Message ID: {stagedResult.provider_message_id}
                                         </div>
                                     </div>
-                                    <Link
-                                        href={stagedResult.forward_create_url}
-                                        className="royale-btn-emerald text-xs shrink-0"
-                                    >
-                                        <span>Lanjut Pilih Grup &amp; Jadwal Forward</span>
-                                        <i className="fa-solid fa-arrow-right" aria-hidden="true" />
-                                    </Link>
+                                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                        <Link
+                                            href={stagedResult.forward_create_url}
+                                            className="royale-btn-soft py-2 px-3 text-xs border-emerald-300 text-emerald-900"
+                                        >
+                                            <i className="fa-solid fa-users-rectangle text-emerald-600" aria-hidden="true" />
+                                            <span>Forward ke Grup WA</span>
+                                            <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+                                        </Link>
+                                        <Link
+                                            href={stagedResult.contact_forward_create_url}
+                                            className="royale-btn-emerald py-2 px-3.5 text-xs"
+                                        >
+                                            <i className="fa-solid fa-paper-plane" aria-hidden="true" />
+                                            <span>Forward ke Kontak</span>
+                                            <i className="fa-solid fa-arrow-right" aria-hidden="true" />
+                                        </Link>
+                                    </div>
                                 </div>
                             )}
                         </div>

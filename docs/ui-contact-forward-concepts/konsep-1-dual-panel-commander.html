@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Konsep 1: Dual-Panel Commander — Grup Kontak &amp; Forward Kontak Acak</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    :root {
+      --bg:#F3F5FB; --card:#FFFFFF; --border:#E2E7F5; --text:#14162E; --muted:#515678; --subtle:#7C82A1;
+      --indigo:#4338CA; --indigo-dark:#3730A3; --indigo-soft:#EEF2FF;
+      --emerald:#059669; --emerald-soft:#ECFDF5; --amber:#B45309; --amber-soft:#FEF3C7; --rose:#E11D48; --rose-soft:#FFF1F2;
+    }
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);line-height:1.5;}
+    button,input,select{font-family:inherit;} button{cursor:pointer;}
+    .ribbon{background:#1E1B4B;color:#C7D2FE;padding:9px 20px;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+    .ribbon strong{color:#FDE68A;}
+    .ribbon-nav{display:flex;gap:6px;flex-wrap:wrap;}
+    .ribbon-nav a{color:#fff;text-decoration:none;background:rgba(255,255,255,0.12);padding:4px 10px;border-radius:7px;font-weight:600;font-size:11.5px;}
+    .ribbon-nav a.active,.ribbon-nav a:hover{background:var(--indigo);}
+    .wrap{max-width:1360px;margin:16px auto 48px;padding:0 20px;}
+    .topbar{background:#fff;border:1px solid var(--border);border-radius:18px;padding:12px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;box-shadow:0 2px 12px rgba(20,22,46,0.04);margin-bottom:16px;}
+    .brand{display:flex;align-items:center;gap:10px;}
+    .crown{width:36px;height:36px;border-radius:11px;background:linear-gradient(135deg,#312E81,#4F46E5);color:#FDE68A;display:grid;place-items:center;}
+    .brand h1{font-family:'Outfit',sans-serif;font-size:15px;font-weight:800;}
+    .brand small{display:block;font-size:11px;color:var(--subtle);margin-top:-2px;}
+    .page-tabs{display:inline-flex;background:#F3F5FB;border:1px solid var(--border);padding:4px;border-radius:12px;gap:4px;}
+    .page-tabs button{border:none;background:transparent;padding:7px 13px;border-radius:9px;font-size:12px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:6px;}
+    .page-tabs button.active{background:#fff;color:var(--indigo);box-shadow:0 2px 6px rgba(20,22,46,0.08);}
+
+    .card{background:#fff;border:1px solid var(--border);border-radius:20px;padding:20px;box-shadow:0 2px 12px rgba(20,22,46,0.04);}
+    .dual{display:grid;grid-template-columns:1.15fr 0.85fr;gap:18px;align-items:start;}
+    .sec-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
+    .sec-title{font-family:'Outfit',sans-serif;font-size:15px;font-weight:800;display:flex;align-items:center;gap:9px;}
+    .step-dot{width:26px;height:26px;border-radius:99px;background:var(--indigo);color:#fff;font-size:12px;display:grid;place-items:center;font-weight:800;}
+    .pill{font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--emerald-soft);color:var(--emerald);}
+    .pill-indigo{background:var(--indigo-soft);color:var(--indigo);}
+    .pill-rose{background:var(--rose-soft);color:var(--rose);}
+
+    .master-strip{background:linear-gradient(135deg,#ECFDF5,#F0FDF4);border:1px solid #A7F3D0;border-radius:16px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:16px;}
+    .thumb{width:54px;height:40px;border-radius:9px;background:linear-gradient(135deg,#1E1B4B,#4338CA,#F59E0B);color:#FDE68A;display:grid;place-items:center;font-size:18px;flex-shrink:0;}
+
+    .filter-pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+    .filter-pills button{border:1px solid var(--border);background:#F8FAFE;color:var(--muted);padding:6px 11px;border-radius:99px;font-size:12px;font-weight:700;display:inline-flex;align-items:center;gap:6px;}
+    .filter-pills button.active{background:var(--indigo);border-color:var(--indigo);color:#fff;}
+
+    .input{width:100%;border:1px solid #DCE2F2;background:#F8FAFE;border-radius:11px;padding:9px 12px;font-size:12.5px;color:var(--text);outline:none;}
+    .input:focus{border-color:var(--indigo);background:#fff;box-shadow:0 0 0 3px rgba(67,56,202,0.12);}
+    .list-box{max-height:290px;overflow-y:auto;border:1px solid var(--border);border-radius:14px;margin-top:10px;}
+    .contact-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border-bottom:1px solid #F1F4FA;font-size:12.5px;}
+    .contact-row:last-child{border-bottom:none;}
+    .contact-row.opted-out{background:#FFF7F8;opacity:0.65;}
+    .mono{font-family:'JetBrains Mono',monospace;}
+
+    .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .field{margin-bottom:11px;}
+    .field label{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px;}
+    .mode-switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;}
+    .mode-card{border:1.5px solid var(--border);background:#F8FAFE;border-radius:13px;padding:10px 12px;text-align:left;}
+    .mode-card.active{border-color:var(--indigo);background:var(--indigo-soft);}
+    .mode-card strong{display:block;font-size:12.5px;color:var(--text);}
+    .mode-card small{font-size:11px;color:var(--muted);}
+
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 16px;border-radius:12px;font-size:12.5px;font-weight:700;border:1px solid transparent;}
+    .btn-primary{background:var(--indigo);color:#fff;box-shadow:0 4px 12px rgba(67,56,202,0.22);width:100%;}
+    .btn-primary:hover{background:var(--indigo-dark);}
+    .btn-emerald{background:var(--emerald);color:#fff;box-shadow:0 4px 12px rgba(5,150,105,0.22);}
+    .btn-soft{background:#fff;border-color:#DCE2F2;color:var(--text);}
+
+    .preview-card{margin-top:18px;}
+    .summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px;}
+    .stat{background:#F8FAFE;border:1px solid var(--border);border-radius:14px;padding:12px 14px;}
+    .stat small{font-size:11px;color:var(--subtle);display:block;}
+    .stat strong{font-family:'Outfit',sans-serif;font-size:17px;color:var(--text);}
+    .warn-box{background:#FFFBEB;border:1px solid #FDE68A;border-radius:14px;padding:12px 14px;font-size:12px;color:#92400E;margin-bottom:14px;}
+    .warn-box ul{margin-left:18px;margin-top:4px;}
+    .sessions-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:14px;margin-bottom:16px;}
+    .session-box{background:#F8FAFE;border:1px solid var(--border);border-radius:15px;padding:12px;}
+    .session-head{font-size:12px;font-weight:800;color:var(--indigo);margin-bottom:8px;display:flex;justify-content:space-between;}
+    .chip-wrap{display:flex;flex-wrap:wrap;gap:6px;max-height:220px;overflow-y:auto;}
+    .chip{background:#fff;border:1px solid #DCE2F2;border-radius:99px;padding:4px 10px;font-size:11px;display:inline-flex;align-items:center;gap:5px;}
+    .chip .t{font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--indigo);}
+
+    .view{display:none;} .view.active{display:block;}
+    .group-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:18px;}
+    .g-card{background:#fff;border:1px solid var(--border);border-radius:18px;padding:16px;}
+    table{width:100%;border-collapse:collapse;font-size:12.5px;}
+    th,td{padding:10px 12px;border-bottom:1px solid #EEF2F9;text-align:left;}
+    th{font-size:11px;text-transform:uppercase;color:var(--subtle);background:#F8FAFE;}
+    @media(max-width:960px){.dual,.summary-grid,.grid-2{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="ribbon">
+    <div><i class="fa-solid fa-table-columns"></i> <strong>Konsep 1: Dual-Panel Commander</strong> — Terinspirasi Bot Telegram Anda × Rajahemat Royale</div>
+    <div class="ribbon-nav">
+      <a href="index.html">Galeri 5 Konsep</a>
+      <a href="konsep-1-dual-panel-commander.html" class="active">1. Dual-Panel</a>
+      <a href="konsep-2-guided-3step-flow.html">2. 3-Step Flow</a>
+      <a href="konsep-3-live-split-timeline.html">3. Live Split</a>
+      <a href="konsep-4-crm-hub-drawer.html">4. CRM Drawer</a>
+      <a href="konsep-5-bento-control-tower.html">5. Bento Tower</a>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <div class="crown"><i class="fa-solid fa-crown"></i></div>
+        <div>
+          <h1>Rajahemat WhatsBOT</h1>
+          <small>Forward Kontak &amp; Grup Kontak · Distribusi Acak</small>
+        </div>
+      </div>
+      <div class="page-tabs">
+        <button class="active" onclick="switchView('create', this)"><i class="fa-solid fa-paper-plane"></i> Buat &amp; Preview Forward</button>
+        <button onclick="switchView('groups', this)"><i class="fa-solid fa-address-book"></i> Kelola Grup Kontak</button>
+        <button onclick="switchView('monitor', this)"><i class="fa-solid fa-chart-line"></i> Monitor &amp; Promo Studio</button>
+      </div>
+    </header>
+
+    <!-- VIEW 1: BUAT & PREVIEW FORWARD KONTAK -->
+    <div id="view-create" class="view active">
+      <!-- Locked Master Promo Banner -->
+      <div class="master-strip">
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div class="thumb"><i class="fa-solid fa-fire"></i></div>
+          <div>
+            <div style="font-size:12.5px;font-weight:800;color:#065F46;"><i class="fa-solid fa-lock"></i> Sumber Terkunci dari Promo Studio · BOT 1 (Working)</div>
+            <div style="font-size:12px;color:#047857;">[Banner] 🔥 PROMO SPESIAL — OFFICIAL RAJAHEMAT · ChatGPT Plus 1 Bulan Private + Canva Pro...</div>
+          </div>
+        </div>
+        <button class="btn btn-soft" style="padding:7px 12px;font-size:11.5px;" onclick="alert('Pilih pesan lain dari Inbox / Chat WAHA atau kembali ke Promo Studio')"><i class="fa-solid fa-arrows-rotate"></i> Ganti Sumber Pesan</button>
+      </div>
+
+      <!-- Dual Panel -->
+      <div class="dual">
+        <!-- LEFT PANEL: TARGET GRUP KONTAK & KONTAK -->
+        <section class="card">
+          <div class="sec-head">
+            <div class="sec-title"><span class="step-dot">1</span> Pilih Grup Kontak &amp; Daftar Pelanggan</div>
+            <span class="pill" id="selectedBadge">12 kontak siap kirim</span>
+          </div>
+
+          <div class="filter-pills" id="groupFilterPills"></div>
+
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="searchContact" class="input" placeholder="Cari nama pelanggan atau nomor WA..." oninput="renderContactList()" />
+            <button class="btn btn-soft" style="padding:8px 11px;white-space:nowrap;" onclick="toggleSelectAllVisible(true)">Pilih Semua</button>
+            <button class="btn btn-soft" style="padding:8px 11px;white-space:nowrap;" onclick="toggleSelectAllVisible(false)">Bersihkan</button>
+          </div>
+
+          <div class="list-box" id="contactListBox"></div>
+
+          <div style="margin-top:10px;font-size:11.5px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <span><i class="fa-solid fa-shield-halved" style="color:var(--emerald);"></i> Kontak di Grup Kontak langsung bisa dikirim tanpa wajib Opt-In manual.</span>
+            <span class="pill-rose" style="padding:2px 8px;border-radius:99px;font-weight:700;" id="optOutNote">1 Opted-Out otomatis dilewati</span>
+          </div>
+        </section>
+
+        <!-- RIGHT PANEL: PENGATURAN DISTRIBUSI ACAK -->
+        <section class="card">
+          <div class="sec-head">
+            <div class="sec-title"><span class="step-dot">2</span> Pengaturan Sebar Acak (Ringkas)</div>
+            <span class="pill pill-indigo">1 Akun · BOT 1</span>
+          </div>
+
+          <div class="mode-switch">
+            <button type="button" id="modeSingle" class="mode-card active" onclick="setMode('single')">
+              <strong><i class="fa-solid fa-bolt" style="color:#F59E0B;"></i> 1x Kirim (Sekali Gelombang)</strong>
+              <small>Tiap kontak terima 1x, jeda acak antar kontak</small>
+            </button>
+            <button type="button" id="modeMulti" class="mode-card" onclick="setMode('multi')">
+              <strong><i class="fa-solid fa-repeat" style="color:#4338CA;"></i> Multi-Sesi / Multi-Hari</strong>
+              <small>Ulangi beberapa sesi dengan jarak jam acak</small>
+            </button>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label>Mulai Kirim (WIB)</label>
+              <input id="startAt" type="datetime-local" class="input" value="2026-12-17T14:50" />
+            </div>
+            <div class="field">
+              <label>Nama Tugas Forward</label>
+              <input id="jobName" class="input" value="Forward Promo ChatGPT — Buyer" />
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label>Sebar Antar-Kontak Min (Detik)</label>
+              <input id="delayMin" type="number" min="5" max="600" class="input mono" value="30" />
+            </div>
+            <div class="field">
+              <label>Sebar Antar-Kontak Maks (Detik)</label>
+              <input id="delayMax" type="number" min="10" max="900" class="input mono" value="100" />
+            </div>
+          </div>
+
+          <div id="multiFields" style="display:none;">
+            <div class="grid-2">
+              <div class="field">
+                <label>Jumlah Sesi (2–30)</label>
+                <input id="sessionCount" type="number" min="2" max="30" class="input mono" value="3" />
+              </div>
+              <div class="field">
+                <label>Maks. Kontak / Sesi (Opsional)</label>
+                <input id="maxPerSession" type="number" min="1" class="input mono" placeholder="Kosong = semua target" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label>Jarak Antar-Sesi Min (Jam)</label>
+                <input id="sessionGapMin" type="number" min="1" max="48" class="input mono" value="2" />
+              </div>
+              <div class="field">
+                <label>Jarak Antar-Sesi Maks (Jam)</label>
+                <input id="sessionGapMax" type="number" min="1" max="72" class="input mono" value="4" />
+              </div>
+            </div>
+          </div>
+
+          <div style="background:#F8FAFE;border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-bottom:14px;font-size:12px;display:flex;flex-direction:column;gap:6px;">
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;">
+              <input type="checkbox" id="shuffleOpt" checked /> Acak urutan penerima (<em>shuffle</em>) agar pola selalu organik
+            </label>
+            <label style="display:flex;align-items:center;gap:7px;cursor:pointer;">
+              <input type="checkbox" id="batchRestOpt" checked /> Istirahat ekstra 3–5 menit setiap 15 kontak (opsional)
+            </label>
+          </div>
+
+          <button class="btn btn-primary" onclick="generatePreview()">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> Buat Preview Jadwal Acak
+          </button>
+        </section>
+      </div>
+
+      <!-- BOTTOM FULL-WIDTH: PREVIEW JADWAL ACAK -->
+      <section class="card preview-card" id="previewSection">
+        <div class="sec-head">
+          <div class="sec-title"><span class="step-dot" style="background:var(--emerald);"><i class="fa-solid fa-check" style="font-size:11px;"></i></span> Preview Jadwal Acak Eksak (Siap Konfirmasi)</div>
+          <button class="btn btn-soft" style="padding:7px 12px;font-size:12px;" onclick="generatePreview()"><i class="fa-solid fa-shuffle"></i> Acak Ulang Preview</button>
+        </div>
+
+        <div class="summary-grid">
+          <div class="stat"><small>Total Sesi &amp; Pengiriman</small><strong id="statTotal">-</strong></div>
+          <div class="stat"><small>Beban Akun Pengirim</small><strong id="statAccount">-</strong></div>
+          <div class="stat"><small>Estimasi Selesai (WIB)</small><strong id="statEnd">-</strong></div>
+        </div>
+
+        <div class="warn-box" id="softWarnBox"></div>
+        <div class="sessions-grid" id="sessionsGrid"></div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <span style="font-size:12px;color:var(--muted);"><i class="fa-solid fa-circle-info" style="color:var(--indigo);"></i> Jam eksak di atas akan disimpan per kontak dan dijalankan via <code>POST /api/forwardMessage</code>.</span>
+          <button class="btn btn-emerald" onclick="alert('Kampanye Forward Kontak berhasil dijadwalkan! Worker akan mengirim tepat pada jam eksak masing-masing kontak.')">
+            <i class="fa-solid fa-rocket"></i> <span id="confirmBtnText">Konfirmasi &amp; Jadwalkan Forward</span>
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <!-- VIEW 2: KELOLA GRUP KONTAK -->
+    <div id="view-groups" class="view">
+      <div class="sec-head">
+        <div>
+          <h2 style="font-family:'Outfit',sans-serif;font-size:20px;">Kelola Grup Kontak (Daftar Segmen Pelanggan)</h2>
+          <p style="font-size:13px;color:var(--muted);">Kelompokkan kontak hasil tarikan WAHA agar tinggal 1 klik saat menjadwalkan Forward Kontak.</p>
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn btn-soft" onclick="alert('Membuka modal Sinkron Kontak WAHA')"><i class="fa-solid fa-rotate"></i> Tarik Kontak WAHA</button>
+          <button class="btn btn-primary" style="width:auto;" onclick="alert('Modal Buat Grup Kontak Baru + Centang Kontak Massal')"><i class="fa-solid fa-plus"></i> Buat Grup Kontak</button>
+        </div>
+      </div>
+
+      <div class="group-grid">
+        <div class="g-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="pill pill-indigo">Buyer ChatGPT</span>
+            <span style="font-size:11px;color:var(--subtle);">BOT 1</span>
+          </div>
+          <div style="font-family:'Outfit',sans-serif;font-size:22px;font-weight:800;">8 Kontak</div>
+          <div style="font-size:12px;color:var(--muted);margin:4px 0 12px;">7 siap kirim · <span style="color:var(--rose);">1 Opted-Out (otomatis skip)</span></div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-soft" style="flex:1;padding:7px;font-size:12px;">Kelola Anggota</button>
+            <button class="btn btn-emerald" style="flex:1;padding:7px;font-size:12px;" onclick="switchView('create', document.querySelectorAll('.page-tabs button')[0])">Forward Promo</button>
+          </div>
+        </div>
+        <div class="g-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="pill">Reseller Aktif</span>
+            <span style="font-size:11px;color:var(--subtle);">BOT 1</span>
+          </div>
+          <div style="font-family:'Outfit',sans-serif;font-size:22px;font-weight:800;">5 Kontak</div>
+          <div style="font-size:12px;color:var(--muted);margin:4px 0 12px;">5 siap kirim · 0 Opted-Out</div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-soft" style="flex:1;padding:7px;font-size:12px;">Kelola Anggota</button>
+            <button class="btn btn-emerald" style="flex:1;padding:7px;font-size:12px;" onclick="switchView('create', document.querySelectorAll('.page-tabs button')[0])">Forward Promo</button>
+          </div>
+        </div>
+        <div class="g-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="pill" style="background:var(--amber-soft);color:var(--amber);">Customer Booster IG</span>
+            <span style="font-size:11px;color:var(--subtle);">BOT 1</span>
+          </div>
+          <div style="font-family:'Outfit',sans-serif;font-size:22px;font-weight:800;">4 Kontak</div>
+          <div style="font-size:12px;color:var(--muted);margin:4px 0 12px;">4 siap kirim · 0 Opted-Out</div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-soft" style="flex:1;padding:7px;font-size:12px;">Kelola Anggota</button>
+            <button class="btn btn-emerald" style="flex:1;padding:7px;font-size:12px;" onclick="switchView('create', document.querySelectorAll('.page-tabs button')[0])">Forward Promo</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW 3: MONITOR & INTEGRASI PROMO STUDIO -->
+    <div id="view-monitor" class="view">
+      <section class="card" style="margin-bottom:16px;">
+        <div class="sec-title" style="margin-bottom:10px;"><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--indigo);"></i> Revisi Integrasi di Promo Studio (Setelah Kirim Pesan Master)</div>
+        <div class="master-strip" style="margin-bottom:0;">
+          <div>
+            <strong style="color:#065F46;font-size:13px;"><i class="fa-solid fa-circle-check"></i> Pesan Master Terkirim ke +6282112488834!</strong>
+            <div class="mono" style="font-size:11px;color:#047857;">WAHA Message ID: true_6282112488834@c.us_3EB0A9F42C81</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-soft" style="padding:8px 13px;font-size:12px;"><i class="fa-solid fa-users-rectangle" style="color:var(--indigo);"></i> Forward ke Grup WA &rarr;</button>
+            <button class="btn btn-emerald" style="padding:8px 13px;font-size:12px;" onclick="switchView('create', document.querySelectorAll('.page-tabs button')[0])"><i class="fa-solid fa-address-book"></i> Forward ke Kontak &rarr;</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="sec-head">
+          <div class="sec-title"><i class="fa-solid fa-list-check" style="color:var(--emerald);"></i> Monitor Pengiriman Per-Kontak (Jadwal Eksak)</div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn btn-soft" style="padding:6px 11px;font-size:11.5px;color:var(--amber);"><i class="fa-solid fa-pause"></i> Jeda</button>
+            <button class="btn btn-soft" style="padding:6px 11px;font-size:11.5px;color:var(--rose);"><i class="fa-solid fa-ban"></i> Batalkan</button>
+          </div>
+        </div>
+        <table>
+          <thead><tr><th>#</th><th>Kontak Pelanggan</th><th>Grup Kontak</th><th>Jadwal Eksak (WIB)</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td><strong>Budi Santoso</strong> <span class="mono" style="color:var(--subtle);font-size:11px;">+628123456001</span></td><td>Buyer ChatGPT</td><td class="mono">17 Des, 14:50:12</td><td><span class="pill">Terkonfirmasi ✓✓</span></td></tr>
+            <tr><td>2</td><td><strong>Sari Wulandari</strong> <span class="mono" style="color:var(--subtle);font-size:11px;">+628123456002</span></td><td>Buyer ChatGPT</td><td class="mono">17 Des, 14:51:28</td><td><span class="pill pill-indigo">Terkirim WAHA</span></td></tr>
+            <tr><td>3</td><td><strong>Andi Reseller</strong> <span class="mono" style="color:var(--subtle);font-size:11px;">+628123456003</span></td><td>Reseller Aktif</td><td class="mono">17 Des, 14:52:49</td><td><span class="pill" style="background:#F1F5F9;color:#475569;">Menunggu</span></td></tr>
+            <tr><td>4</td><td><strong>Rina (STOP)</strong> <span class="mono" style="color:var(--subtle);font-size:11px;">+628123456008</span></td><td>Buyer ChatGPT</td><td class="mono">—</td><td><span class="pill pill-rose">Dilewati (Opted-Out)</span></td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const CONTACTS = [
+      { id:1, name:'Budi Santoso', phone:'+628123456001', groups:['Buyer ChatGPT'], optedOut:false },
+      { id:2, name:'Sari Wulandari', phone:'+628123456002', groups:['Buyer ChatGPT','Reseller Aktif'], optedOut:false },
+      { id:3, name:'Andi Reseller', phone:'+628123456003', groups:['Reseller Aktif'], optedOut:false },
+      { id:4, name:'Dimas Agency', phone:'+628123456004', groups:['Buyer ChatGPT','Customer Booster IG'], optedOut:false },
+      { id:5, name:'Putri Store', phone:'+628123456005', groups:['Reseller Aktif'], optedOut:false },
+      { id:6, name:'Fajar Digital', phone:'+628123456006', groups:['Buyer ChatGPT'], optedOut:false },
+      { id:7, name:'Nadia Creative', phone:'+628123456007', groups:['Customer Booster IG'], optedOut:false },
+      { id:8, name:'Rina (Balas STOP)', phone:'+628123456008', groups:['Buyer ChatGPT'], optedOut:true },
+      { id:9, name:'Hendra Dropship', phone:'+628123456009', groups:['Reseller Aktif'], optedOut:false },
+      { id:10, name:'Tia Olshop', phone:'+628123456010', groups:['Customer Booster IG'], optedOut:false },
+      { id:11, name:'Reza AI Enthusiast', phone:'+628123456011', groups:['Buyer ChatGPT'], optedOut:false },
+      { id:12, name:'Lutfi Tech', phone:'+628123456012', groups:['Buyer ChatGPT'], optedOut:false },
+      { id:13, name:'Maya Medsos', phone:'+628123456013', groups:['Customer Booster IG','Reseller Aktif'], optedOut:false },
+      { id:14, name:'Wahyu Premium', phone:'+628123456014', groups:['Buyer ChatGPT'], optedOut:false },
+    ];
+    const GROUPS = ['Semua Kontak', 'Buyer ChatGPT', 'Reseller Aktif', 'Customer Booster IG'];
+    let activeGroup = 'Semua Kontak';
+    let selectedIds = new Set(CONTACTS.filter(c => !c.optedOut).map(c => c.id));
+    let mode = 'single';
+
+    function switchView(name, btn) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.getElementById('view-' + name).classList.add('active');
+      document.querySelectorAll('.page-tabs button').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+    }
+
+    function setMode(m) {
+      mode = m;
+      document.getElementById('modeSingle').classList.toggle('active', m === 'single');
+      document.getElementById('modeMulti').classList.toggle('active', m === 'multi');
+      document.getElementById('multiFields').style.display = m === 'multi' ? 'block' : 'none';
+      generatePreview();
+    }
+
+    function renderGroupPills() {
+      const el = document.getElementById('groupFilterPills');
+      el.innerHTML = GROUPS.map(g => {
+        const count = g === 'Semua Kontak' ? CONTACTS.length : CONTACTS.filter(c => c.groups.includes(g)).length;
+        return `<button class="${activeGroup===g?'active':''}" onclick="activeGroup='${g}';renderGroupPills();renderContactList()">${g} (${count})</button>`;
+      }).join('');
+    }
+
+    function visibleContacts() {
+      const q = document.getElementById('searchContact').value.trim().toLowerCase();
+      return CONTACTS.filter(c => {
+        if (activeGroup !== 'Semua Kontak' && !c.groups.includes(activeGroup)) return false;
+        if (q && !c.name.toLowerCase().includes(q) && !c.phone.includes(q)) return false;
+        return true;
+      });
+    }
+
+    function toggleSelectAllVisible(flag) {
+      visibleContacts().forEach(c => { if (!c.optedOut) { flag ? selectedIds.add(c.id) : selectedIds.delete(c.id); } });
+      renderContactList();
+      generatePreview();
+    }
+
+    function toggleContact(id) {
+      selectedIds.has(id) ? selectedIds.delete(id) : selectedIds.add(id);
+      renderContactList();
+      generatePreview();
+    }
+
+    function renderContactList() {
+      const list = visibleContacts();
+      const box = document.getElementById('contactListBox');
+      box.innerHTML = list.map(c => `
+        <label class="contact-row ${c.optedOut ? 'opted-out' : ''}">
+          <div style="display:flex;align-items:center;gap:9px;">
+            <input type="checkbox" ${c.optedOut ? 'disabled' : ''} ${selectedIds.has(c.id) ? 'checked' : ''} onchange="toggleContact(${c.id})" />
+            <div>
+              <div style="font-weight:700;">${c.name}</div>
+              <div class="mono" style="font-size:11px;color:var(--subtle);">${c.phone}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">
+            ${c.optedOut ? '<span class="pill pill-rose" style="font-size:10px;">Opted-Out · Skip</span>' : c.groups.map(g => `<span class="pill pill-indigo" style="font-size:10px;">${g}</span>`).join('')}
+          </div>
+        </label>
+      `).join('');
+      document.getElementById('selectedBadge').textContent = `${selectedIds.size} kontak siap kirim`;
+    }
+
+    function pad(n){return String(n).padStart(2,'0');}
+    function fmtHMS(d){return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;}
+    function randInt(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
+
+    function generatePreview() {
+      const targets = CONTACTS.filter(c => selectedIds.has(c.id) && !c.optedOut);
+      const minD = Math.max(5, Number(document.getElementById('delayMin').value) || 30);
+      const maxD = Math.max(minD, Number(document.getElementById('delayMax').value) || 100);
+      const shuffle = document.getElementById('shuffleOpt').checked;
+      const batchRest = document.getElementById('batchRestOpt').checked;
+      const startStr = document.getElementById('startAt').value || '2026-12-17T14:50';
+      const baseStart = new Date(startStr);
+      const sessionsCount = mode === 'multi' ? Math.max(2, Math.min(10, Number(document.getElementById('sessionCount').value) || 3)) : 1;
+      const gapMinH = Math.max(1, Number(document.getElementById('sessionGapMin').value) || 2);
+      const gapMaxH = Math.max(gapMinH, Number(document.getElementById('sessionGapMax').value) || 4);
+      const maxPer = mode === 'multi' ? Number(document.getElementById('maxPerSession').value) || 0 : 0;
+
+      let sessions = [];
+      let cursorSession = new Date(baseStart.getTime());
+      let totalDeliveries = 0;
+      let lastTime = baseStart;
+
+      for (let s = 1; s <= sessionsCount; s++) {
+        let pool = [...targets];
+        if (shuffle) pool.sort(() => Math.random() - 0.5);
+        if (maxPer > 0) pool = pool.slice(0, maxPer);
+        let t = new Date(cursorSession.getTime() + randInt(3, 25) * 1000);
+        const items = [];
+        pool.forEach((c, idx) => {
+          if (idx > 0) {
+            let stepSec = randInt(minD, maxD);
+            if (batchRest && idx % 15 === 0) stepSec += randInt(180, 300);
+            t = new Date(t.getTime() + stepSec * 1000);
+          }
+          items.push({ time: fmtHMS(t), name: c.name });
+          lastTime = t;
+          totalDeliveries++;
+        });
+        sessions.push({ num: s, startLabel: fmtHMS(cursorSession), items });
+        const nextGapMin = randInt(gapMinH * 60, gapMaxH * 60);
+        cursorSession = new Date(cursorSession.getTime() + nextGapMin * 60 * 1000);
+      }
+
+      document.getElementById('statTotal').textContent = `${sessionsCount} sesi · ${totalDeliveries} pengiriman`;
+      document.getElementById('statAccount').textContent = `BOT 1 (${totalDeliveries} target)`;
+      document.getElementById('statEnd').textContent = totalDeliveries ? `${pad(lastTime.getDate())} Des, ${fmtHMS(lastTime)} WIB` : '-';
+      document.getElementById('confirmBtnText').textContent = `Konfirmasi & Jadwalkan (${totalDeliveries} Pengiriman)`;
+
+      const warnings = [];
+      if (minD < 20) warnings.push(`Jeda minimal ${minD} detik cukup cepat untuk chat pribadi (disarankan minimal 30 detik).`);
+      if (mode === 'multi' && gapMinH < 2) warnings.push(`Jarak antar-sesi kurang dari 2 jam (disarankan 2–4 jam agar aman dari anti-spam).`);
+      warnings.push(`Akun BOT 1 akan memiliki total ${totalDeliveries + 34} pengiriman hari ini (termasuk 34 jadwal aktif Forward Grup sebelumnya). Batas nyaman disarankan maks. 100/hari/akun.`);
+      document.getElementById('softWarnBox').innerHTML = `<strong><i class="fa-solid fa-shield-halved"></i> Pengingat Batas Aman Anti-Spam (Informatif · Tidak Memblokir):</strong><ul>${warnings.map(w => `<li>${w}</li>`).join('')}</ul>`;
+
+      document.getElementById('sessionsGrid').innerHTML = sessions.map(s => `
+        <div class="session-box">
+          <div class="session-head"><span>Sesi #${s.num} · Mulai ~${s.startLabel} WIB</span><span>${s.items.length} kontak</span></div>
+          <div class="chip-wrap">${s.items.map(i => `<span class="chip"><span class="t">${i.time}</span> ${i.name}</span>`).join('')}</div>
+        </div>
+      `).join('');
+    }
+
+    renderGroupPills();
+    renderContactList();
+    generatePreview();
+  </script>
+</body>
+</html>

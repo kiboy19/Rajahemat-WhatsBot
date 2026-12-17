@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Konsep 3: Live Split Timeline — Grup Kontak &amp; Forward Kontak Acak</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    :root{--bg:#F3F5FB;--card:#fff;--border:#E2E7F5;--text:#14162E;--muted:#515678;--subtle:#7C82A1;--indigo:#4338CA;--indigo-soft:#EEF2FF;--emerald:#059669;--emerald-soft:#ECFDF5;--amber:#B45309;--amber-soft:#FEF3C7;--rose:#E11D48;}
+    *{box-sizing:border-box;margin:0;padding:0;}
+    body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);line-height:1.5;}
+    button,input{font-family:inherit;} button{cursor:pointer;}
+    .ribbon{background:#1E1B4B;color:#C7D2FE;padding:9px 20px;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+    .ribbon strong{color:#FDE68A;}
+    .ribbon-nav{display:flex;gap:6px;flex-wrap:wrap;}
+    .ribbon-nav a{color:#fff;text-decoration:none;background:rgba(255,255,255,0.12);padding:4px 10px;border-radius:7px;font-weight:600;font-size:11.5px;}
+    .ribbon-nav a.active,.ribbon-nav a:hover{background:var(--indigo);}
+    .wrap{max-width:1360px;margin:18px auto 48px;padding:0 20px;}
+    .split{display:grid;grid-template-columns:1.18fr 0.82fr;gap:20px;align-items:start;}
+    .card{background:#fff;border:1px solid var(--border);border-radius:20px;padding:20px;box-shadow:0 3px 16px rgba(20,22,46,0.04);}
+    .title{font-family:'Outfit',sans-serif;font-size:15px;font-weight:800;display:flex;align-items:center;gap:8px;margin-bottom:12px;}
+    .badge-i{width:28px;height:28px;border-radius:8px;background:var(--indigo-soft);color:var(--indigo);display:grid;place-items:center;font-size:12px;}
+    .group-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px;}
+    .g-pill{border:1.5px solid var(--border);background:#F8FAFE;border-radius:14px;padding:11px;text-align:left;}
+    .g-pill.on{border-color:var(--indigo);background:var(--indigo-soft);}
+    .g-pill strong{display:block;font-size:13px;}
+    .g-pill small{font-size:11px;color:var(--muted);}
+    .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+    .field{margin-bottom:11px;}
+    .field label{display:block;font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:4px;}
+    .input{width:100%;border:1px solid #DCE2F2;background:#F8FAFE;border-radius:11px;padding:9px 11px;font-size:12.5px;}
+    .mono{font-family:'JetBrains Mono',monospace;}
+
+    /* Sticky Live Timeline Right */
+    .sticky-right{position:sticky;top:16px;}
+    .timeline-card{background:#14162E;color:#E2E8F0;border-radius:24px;padding:20px;box-shadow:0 20px 44px rgba(20,22,46,0.2);}
+    .tl-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;}
+    .tl-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;}
+    .tl-m{background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:10px;}
+    .tl-m small{display:block;font-size:10.5px;color:#94A3B8;}
+    .tl-m strong{font-family:'Outfit',sans-serif;font-size:16px;color:#fff;}
+    .tl-warn{background:rgba(245,158,11,0.16);border:1px solid rgba(251,191,36,0.35);color:#FDE68A;border-radius:12px;padding:9px 11px;font-size:11.5px;margin-bottom:12px;}
+    .tl-list{max-height:360px;overflow-y:auto;border-left:2px solid rgba(99,102,241,0.5);margin-left:10px;padding-left:14px;display:flex;flex-direction:column;gap:8px;margin-bottom:14px;}
+    .tl-item{position:relative;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.1);border-radius:11px;padding:8px 11px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;}
+    .tl-item::before{content:'';position:absolute;left:-20px;width:9px;height:9px;border-radius:99px;background:#34D399;border:2px solid #14162E;}
+    .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:10px 15px;border-radius:12px;font-size:12.5px;font-weight:700;border:none;}
+    .btn-emerald{background:var(--emerald);color:#fff;width:100%;}
+    .btn-ghost{background:rgba(255,255,255,0.12);color:#fff;padding:6px 10px;font-size:11.5px;border-radius:9px;}
+    @media(max-width:960px){.split,.group-row,.grid-2{grid-template-columns:1fr;}.sticky-right{position:static;}}
+  </style>
+</head>
+<body>
+  <div class="ribbon">
+    <div><i class="fa-solid fa-columns"></i> <strong>Konsep 3: Live Split Timeline</strong> — Senada Promo Studio Split-Screen! Atur di Kiri, Timeline Jam Eksak Live di Kanan</div>
+    <div class="ribbon-nav">
+      <a href="index.html">Galeri 5 Konsep</a>
+      <a href="konsep-1-dual-panel-commander.html">1. Dual-Panel</a>
+      <a href="konsep-2-guided-3step-flow.html">2. 3-Step Flow</a>
+      <a href="konsep-3-live-split-timeline.html" class="active">3. Live Split</a>
+      <a href="konsep-4-crm-hub-drawer.html">4. CRM Drawer</a>
+      <a href="konsep-5-bento-control-tower.html">5. Bento Tower</a>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div class="split">
+      <!-- LEFT CONTROLS -->
+      <div style="display:flex;flex-direction:column;gap:14px;">
+        <section class="card" style="background:linear-gradient(135deg,#ECFDF5,#F8FAFF);border-color:#A7F3D0;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div>
+              <div style="font-size:12px;font-weight:800;color:#065F46;"><i class="fa-solid fa-lock"></i> Pesan Master Terkunci · Promo Studio (BOT 1)</div>
+              <div style="font-size:12px;color:#047857;">[Banner] 🔥 PROMO SPESIAL — OFFICIAL RAJAHEMAT · ChatGPT Plus 1 Bulan Private...</div>
+            </div>
+            <span style="font-size:11px;font-weight:700;background:#fff;border:1px solid #A7F3D0;color:#065F46;padding:4px 9px;border-radius:99px;">Auto-Stage Ready</span>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="title"><span class="badge-i"><i class="fa-solid fa-address-book"></i></span> 1. Pilih Grup Kontak Pelanggan</div>
+          <div class="group-row">
+            <button type="button" class="g-pill on" data-k="chatgpt" onclick="tog(this)"><strong>Buyer ChatGPT</strong><small>7 aktif · 1 Opted-Out skip</small></button>
+            <button type="button" class="g-pill on" data-k="reseller" onclick="tog(this)"><strong>Reseller Aktif</strong><small>5 aktif · 0 Opted-Out</small></button>
+            <button type="button" class="g-pill" data-k="booster" onclick="tog(this)"><strong>Booster IG</strong><small>4 aktif · 0 Opted-Out</small></button>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);"><i class="fa-solid fa-check-double" style="color:var(--emerald);"></i> Ubah pilihan grup langsung memperbarui Timeline Kanan secara real-time.</div>
+        </section>
+
+        <section class="card">
+          <div class="title"><span class="badge-i"><i class="fa-solid fa-sliders"></i></span> 2. Sebar Acak Antar-Kontak (Live Preview)</div>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <label style="border:1.5px solid var(--indigo);background:var(--indigo-soft);border-radius:12px;padding:10px;font-size:12px;cursor:pointer;">
+              <input type="radio" name="lmode" value="single" checked onchange="recalc()" /> <strong>1x Kirim (Sekali Gelombang)</strong>
+            </label>
+            <label style="border:1.5px solid var(--border);background:#F8FAFE;border-radius:12px;padding:10px;font-size:12px;cursor:pointer;">
+              <input type="radio" name="lmode" value="multi" onchange="recalc()" /> <strong>Multi-Sesi (2–10 Sesi)</strong>
+            </label>
+          </div>
+
+          <div class="grid-2">
+            <div class="field"><label>Waktu Mulai (WIB)</label><input id="lStart" type="datetime-local" class="input" value="2026-12-17T14:50" oninput="recalc()" /></div>
+            <div class="field"><label>Jumlah Sesi (jika Multi)</label><input id="lSess" type="number" min="2" max="10" class="input mono" value="3" oninput="recalc()" /></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="field">
+              <label>Jeda Minimal: <span class="mono" style="color:var(--indigo);" id="minLbl">30 dtk</span></label>
+              <input id="lMin" type="range" min="10" max="120" value="30" style="width:100%;" oninput="syncRange()" />
+            </div>
+            <div class="field">
+              <label>Jeda Maksimal: <span class="mono" style="color:var(--indigo);" id="maxLbl">100 dtk</span></label>
+              <input id="lMax" type="range" min="20" max="240" value="100" style="width:100%;" oninput="syncRange()" />
+            </div>
+          </div>
+
+          <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:7px;">
+            <input type="checkbox" id="lRest" checked onchange="recalc()" /> Istirahat ekstra 3–5 menit setiap 15 kontak
+          </label>
+        </section>
+      </div>
+
+      <!-- RIGHT STICKY LIVE TIMELINE -->
+      <aside class="sticky-right">
+        <div class="timeline-card">
+          <div class="tl-head">
+            <div>
+              <div style="font-family:'Outfit',sans-serif;font-size:15px;font-weight:800;color:#fff;"><i class="fa-solid fa-clock" style="color:#34D399;margin-right:6px;"></i>Live Timeline Pengiriman</div>
+              <div style="font-size:11px;color:#94A3B8;">Otomatis ter-update setiap Anda geser jeda detik</div>
+            </div>
+            <button class="btn-ghost" onclick="recalc()"><i class="fa-solid fa-shuffle"></i> Acak</button>
+          </div>
+
+          <div class="tl-metrics">
+            <div class="tl-m"><small>Total Pengiriman</small><strong id="tlTotal">-</strong></div>
+            <div class="tl-m"><small>Estimasi Selesai</small><strong id="tlEnd">-</strong></div>
+          </div>
+
+          <div class="tl-warn" id="tlWarn"></div>
+          <div class="tl-list" id="tlList"></div>
+
+          <button class="btn btn-emerald" onclick="alert('Forward Kontak dijadwalkan persis sesuai Live Timeline!')"><i class="fa-solid fa-rocket"></i> Konfirmasi &amp; Mulai Jadwal</button>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const MAP = {
+      chatgpt:['Budi Santoso','Sari Wulandari','Dimas Agency','Fajar Digital','Reza AI','Lutfi Tech','Wahyu Premium'],
+      reseller:['Sari Wulandari','Andi Reseller','Putri Store','Hendra Dropship','Maya Medsos'],
+      booster:['Dimas Agency','Nadia Creative','Tia Olshop','Maya Medsos'],
+    };
+    let on = new Set(['chatgpt','reseller']);
+    function tog(el){const k=el.dataset.k;on.has(k)?(on.delete(k),el.classList.remove('on')):(on.add(k),el.classList.add('on'));recalc();}
+    function syncRange(){
+      let mn=Number(document.getElementById('lMin').value), mx=Number(document.getElementById('lMax').value);
+      if(mx<mn){mx=mn;document.getElementById('lMax').value=mx;}
+      document.getElementById('minLbl').textContent=mn+' dtk';
+      document.getElementById('maxLbl').textContent=mx+' dtk';
+      recalc();
+    }
+    function pad(v){return String(v).padStart(2,'0');}
+    function r(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
+    function recalc(){
+      const s=new Set(); on.forEach(k=>MAP[k].forEach(n=>s.add(n)));
+      const names=Array.from(s);
+      const mn=Number(document.getElementById('lMin').value), mx=Number(document.getElementById('lMax').value);
+      const isMulti=document.querySelector('input[name="lmode"]:checked').value==='multi';
+      const sess=isMulti?Math.max(2,Number(document.getElementById('lSess').value)||3):1;
+      let base=new Date(document.getElementById('lStart').value||'2026-12-17T14:50');
+      let html='', total=0, last=base;
+      for(let i=1;i<=sess;i++){
+        let t=new Date(base.getTime()+r(5,20)*1000);
+        const list=[...names].sort(()=>Math.random()-0.5);
+        list.forEach((nm,idx)=>{
+          let gap=idx===0?0:r(mn,mx);
+          if(idx>0) t=new Date(t.getTime()+gap*1000);
+          html+=`<div class="tl-item"><div><span class="mono" style="color:#34D399;font-weight:700;">${pad(t.getHours())}:${pad(t.getMinutes())}:${pad(t.getSeconds())}</span> <strong>${nm}</strong></div><span style="font-size:10.5px;color:#94A3B8;">${idx===0?(isMulti?'Sesi #'+i:'Mulai'):'+'+gap+' dtk'}</span></div>`;
+          last=t; total++;
+        });
+        base=new Date(base.getTime()+r(120,240)*60000);
+      }
+      document.getElementById('tlTotal').textContent=`${total} kontak (${sess} sesi)`;
+      document.getElementById('tlEnd').textContent=total?`${pad(last.getHours())}:${pad(last.getMinutes())} WIB`:'-';
+      document.getElementById('tlWarn').innerHTML=`<i class="fa-solid fa-shield-halved"></i> Beban BOT 1 hari ini: <strong>${total+34} pesan</strong> (termasuk 34 aktif). ${mn<20?'⚠️ Jeda min < 20 dtk agak agresif.':'Rentang jeda '+mn+'–'+mx+' dtk aman & natural.'}`;
+      document.getElementById('tlList').innerHTML=html||'<div style="color:#94A3B8;font-size:12px;">Pilih minimal 1 Grup Kontak di kiri.</div>';
+    }
+    recalc();
+  </script>
+</body>
+</html>

@@ -186,6 +186,7 @@ class PromoStudioController extends Controller
         return response()->json([
             'staged' => $staged,
             'forward_create_url' => route('group-forwards.create', ['from_promo_studio' => 1]),
+            'contact_forward_create_url' => route('contact-forwards.index', ['from_promo_studio' => 1]),
         ]);
     }
 
