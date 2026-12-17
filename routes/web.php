@@ -6,6 +6,7 @@ use App\Domains\Catalog\Http\Controllers\CatalogController;
 use App\Domains\Contacts\Http\Controllers\ContactController;
 use App\Domains\GroupForwarding\Http\Controllers\GroupForwardController;
 use App\Domains\GroupForwarding\Http\Controllers\GroupJoinController;
+use App\Domains\GroupForwarding\Http\Controllers\PromoStudioController;
 use App\Domains\Inbox\Http\Controllers\InboxController;
 use App\Domains\Media\Http\Controllers\MediaController;
 use App\Domains\System\Http\Controllers\AuditLogController;
@@ -111,6 +112,12 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         ->name('group-forwards.source-chats');
     Route::get('/group-forwards/source-messages', [GroupForwardController::class, 'sourceMessages'])
         ->name('group-forwards.source-messages');
+    Route::get('/group-forwards/promo-studio', [PromoStudioController::class, 'index'])->name('group-forwards.promo-studio.index');
+    Route::post('/group-forwards/promo-studio/templates', [PromoStudioController::class, 'saveTemplate'])->name('group-forwards.promo-studio.templates.store');
+    Route::delete('/group-forwards/promo-studio/templates/{template}', [PromoStudioController::class, 'destroyTemplate'])->name('group-forwards.promo-studio.templates.destroy');
+    Route::post('/group-forwards/promo-studio/stage', [PromoStudioController::class, 'stage'])
+        ->middleware('throttle:15,1')
+        ->name('group-forwards.promo-studio.stage');
     Route::get('/group-forwards/join', [GroupJoinController::class, 'index'])->name('group-joins.index');
     Route::post('/group-forwards/join', [GroupJoinController::class, 'store'])->name('group-joins.store');
     Route::get('/group-forwards/join/{batch}', [GroupJoinController::class, 'show'])->name('group-joins.show');

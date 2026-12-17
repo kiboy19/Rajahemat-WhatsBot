@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Konsep 3: Guided 4-Step Flow — Promo Builder & Auto-Stage Forward</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    :root {
+      --bg: #F3F5FB; --border: #E2E7F5; --text: #14162E; --muted: #515678; --subtle: #7C82A1;
+      --indigo: #4338CA; --indigo-soft: #EEF2FF; --emerald: #059669; --emerald-soft: #ECFDF5;
+      --gold: #B45309; --gold-soft: #FEF3C7;
+      --font-display: 'Outfit', sans-serif; --font-sans: 'DM Sans', sans-serif; --font-mono: 'JetBrains Mono', monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.5; }
+    button, input, textarea, select { font-family: inherit; }
+    button { cursor: pointer; }
+
+    .ribbon {
+      background: #1E1B4B; color: #C7D2FE; padding: 9px 20px; font-size: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .ribbon strong { color: #FDE68A; }
+    .ribbon-nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ribbon-nav a { color: #fff; text-decoration: none; background: rgba(255,255,255,0.12); padding: 4px 10px; border-radius: 7px; font-weight: 600; font-size: 11.5px; }
+    .ribbon-nav a.active, .ribbon-nav a:hover { background: var(--indigo); }
+
+    .wrap { max-width: 1160px; margin: 22px auto 50px; padding: 0 20px; }
+
+    /* Big Guided Stepper */
+    .stepper { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 22px; }
+    .step-card {
+      background: #fff; border: 1.5px solid var(--border); border-radius: 18px; padding: 14px 16px;
+      text-align: left; display: flex; align-items: center; gap: 12px; transition: all 0.16s;
+    }
+    .step-card.active { border-color: var(--indigo); background: var(--indigo); color: #fff; box-shadow: 0 8px 20px rgba(67,56,202,0.22); }
+    .step-card.done { border-color: #A7F3D0; background: var(--emerald-soft); color: #065F46; }
+    .step-num {
+      width: 34px; height: 34px; border-radius: 11px; background: var(--indigo-soft); color: var(--indigo);
+      font-family: var(--font-display); font-weight: 800; display: grid; place-items: center; shrink: 0;
+    }
+    .step-card.active .step-num { background: rgba(255,255,255,0.2); color: #FDE68A; }
+    .step-card.done .step-num { background: var(--emerald); color: #fff; }
+    .step-title { font-family: var(--font-display); font-weight: 700; font-size: 13.5px; }
+    .step-sub { font-size: 11px; opacity: 0.8; }
+
+    .grid-main { display: grid; grid-template-columns: 1.35fr 0.75fr; gap: 20px; align-items: start; }
+    .panel { background: #fff; border: 1px solid var(--border); border-radius: 22px; padding: 24px; box-shadow: 0 4px 16px rgba(20,22,46,0.04); }
+    .step-view { display: none; }
+    .step-view.active { display: block; }
+
+    .input { width: 100%; border: 1px solid #DCE2F2; background: #F8FAFE; border-radius: 12px; padding: 10px 13px; font-size: 13px; outline: none; }
+    .input:focus { border-color: var(--indigo); background: #fff; }
+    .label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+
+    .btn { display: inline-flex; align-items: center; gap: 7px; padding: 10px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; border: 1px solid transparent; }
+    .btn-primary { background: var(--indigo); color: #fff; }
+    .btn-emerald { background: var(--emerald); color: #fff; }
+    .btn-soft { background: #fff; border-color: #DCE2F2; color: var(--text); }
+
+    .group-row {
+      display: flex; align-items: center; justify-content: space-between; padding: 11px 14px;
+      border: 1px solid var(--border); border-radius: 12px; margin-bottom: 8px; cursor: pointer;
+    }
+    .group-row.checked { background: var(--indigo-soft); border-color: #C7D2FE; }
+
+    .wa-mini {
+      background: #0B141A; color: #E9EDEF; border-radius: 20px; padding: 14px; position: sticky; top: 18px;
+    }
+    .wa-bbl { background: #005C4B; border-radius: 13px; padding: 8px; font-size: 12px; line-height: 1.48; }
+    .wa-quote { border-left: 3px solid #34D399; background: rgba(0,0,0,0.22); border-radius: 7px; padding: 8px; margin: 7px 0; }
+
+    .foot-nav { display: flex; justify-content: space-between; align-items: center; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border); }
+
+    @media (max-width: 960px) {
+      .stepper, .grid-main { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ribbon">
+    <div><i class="fa-solid fa-shoe-prints"></i> <strong>Konsep 3 dari 5: Guided 4-Step Flow</strong> — Alur Terpandu Anti-Salah (1. Desain Promo → 2. Kirim ke Pribadi → 3. Grup → 4. Jadwal 24 Jam)</div>
+    <div class="ribbon-nav">
+      <a href="index.html">Galeri 5 Konsep</a>
+      <a href="konsep-1-studio-split.html">1. Split Studio</a>
+      <a href="konsep-2-command-3col.html">2. 3-Kolom</a>
+      <a href="konsep-3-guided-stepper.html" class="active">3. Guided Stepper</a>
+      <a href="konsep-4-live-canvas.html">4. Live Canvas</a>
+      <a href="konsep-5-bento-allinone.html">5. Bento All-in-One</a>
+    </div>
+  </div>
+
+  <div class="wrap">
+    <div style="margin-bottom:18px;">
+      <h1 style="font-family:var(--font-display); font-size:23px; font-weight:800;">Wizard Promo &amp; Forward Grup Terpandu</h1>
+      <p style="font-size:13px; color:var(--muted);">Selesaikan 4 langkah berurutan — cocok untuk pemilik maupun admin agar tidak ada langkah yang terlewat.</p>
+    </div>
+
+    <div class="stepper">
+      <button class="step-card active" id="st1" onclick="goStep(1)">
+        <div class="step-num">1</div>
+        <div><div class="step-title">Desain Promo</div><div class="step-sub">Banner, harga &amp; link</div></div>
+      </button>
+      <button class="step-card" id="st2" onclick="goStep(2)">
+        <div class="step-num">2</div>
+        <div><div class="step-title">Kirim ke Pribadi</div><div class="step-sub">Buat pesan master WA</div></div>
+      </button>
+      <button class="step-card" id="st3" onclick="goStep(3)">
+        <div class="step-num">3</div>
+        <div><div class="step-title">Pilih Grup</div><div class="step-sub">Preset label &amp; filter</div></div>
+      </button>
+      <button class="step-card" id="st4" onclick="goStep(4)">
+        <div class="step-num">4</div>
+        <div><div class="step-title">Jadwal &amp; Aktifkan</div><div class="step-sub">Sekarang / +1 Jam / 24h</div></div>
+      </button>
+    </div>
+
+    <div class="grid-main">
+      <div class="panel">
+        <!-- STEP 1 -->
+        <div id="v1" class="step-view active">
+          <h2 style="font-family:var(--font-display); font-size:17px; margin-bottom:14px;"><i class="fa-solid fa-paintbrush" style="color:var(--indigo);"></i> Langkah 1: Susun Pesan Promo Anda</h2>
+          <div style="margin-bottom:12px;">
+            <label class="label">Judul Promo</label>
+            <input id="gTitle" class="input" value="🔥 PROMO SPESIAL — OFFICIAL RAJAHEMAT" oninput="syncPrev()" />
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px;">
+            <div>
+              <label class="label">Produk Utama</label>
+              <input id="gProd" class="input" value="✅ ChatGPT Plus 1 Bulan Private" oninput="syncPrev()" />
+            </div>
+            <div>
+              <label class="label">Garansi &amp; Stok</label>
+              <input id="gSub" class="input" value="🔹 BILL PIX - Garansi 1 Hari (Stok: 13)" oninput="syncPrev()" />
+            </div>
+          </div>
+          <div style="margin-bottom:12px;">
+            <label class="label">Tabel Harga (Monospace)</label>
+            <textarea id="gTiers" rows="4" class="input" style="font-family:var(--font-mono); font-size:12px;" oninput="syncPrev()">1-4 pcs   : Rp30.000 (≈ 1.64 USDT)
+5-9 pcs   : Rp28.000 (≈ 1.54 USDT)
+10-14 pcs : Rp26.000 (≈ 1.43 USDT)
+15+ pcs   : Rp25.000 (≈ 1.37 USDT)</textarea>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+            <div><label class="label">Link Order Bot Telegram</label><input id="gL1" class="input" value="https://t.me/OfficialRajahematBot" oninput="syncPrev()" /></div>
+            <div><label class="label">Link Website Store</label><input id="gL2" class="input" value="https://rajahemat.id" oninput="syncPrev()" /></div>
+          </div>
+          <div class="foot-nav">
+            <span style="font-size:12px; color:var(--subtle);">Banner poster siap diunggah</span>
+            <button class="btn btn-primary" onclick="goStep(2)">Lanjut: Kirim ke Nomor Pribadi <i class="fa-solid fa-arrow-right"></i></button>
+          </div>
+        </div>
+
+        <!-- STEP 2 -->
+        <div id="v2" class="step-view">
+          <h2 style="font-family:var(--font-display); font-size:17px; margin-bottom:6px;"><i class="fa-brands fa-whatsapp" style="color:var(--emerald);"></i> Langkah 2: Kirim Pesan Master ke Nomor Pribadi</h2>
+          <p style="font-size:12.5px; color:var(--muted); margin-bottom:16px;">Pesan akan dikirim 1 kali ke nomor pribadi Anda agar WhatsApp menghasilkan ID pesan resmi yang siap di-forward utuh ke grup.</p>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px;">
+            <div>
+              <label class="label">Nomor WA Pengirim</label>
+              <select class="input"><option>RajahematPromo02 (Working)</option><option>RajahematUtama (Working)</option></select>
+            </div>
+            <div>
+              <label class="label">Nomor Pribadi Tujuan (Staging)</label>
+              <input class="input" value="6282112488834" style="font-family:var(--font-mono);" />
+            </div>
+          </div>
+          <div id="stageDoneBox" style="display:none; background:var(--emerald-soft); border:1px solid #A7F3D0; color:#065F46; border-radius:14px; padding:14px; font-size:12.5px; margin-bottom:14px;">
+            <strong><i class="fa-solid fa-circle-check"></i> Pesan Master Berhasil Terkirim!</strong><br/>
+            ID Pesan: <code>true_6282112488834@c.us_3EB0A9F42C81</code> (Terkunci sebagai sumber forward)
+          </div>
+          <button class="btn btn-emerald" onclick="document.getElementById('stageDoneBox').style.display='block'">
+            <i class="fa-solid fa-paper-plane"></i> Kirim Pesan Master Sekarang
+          </button>
+          <div class="foot-nav">
+            <button class="btn btn-soft" onclick="goStep(1)"><i class="fa-solid fa-arrow-left"></i> Kembali</button>
+            <button class="btn btn-primary" onclick="goStep(3)">Lanjut: Pilih Grup Tujuan <i class="fa-solid fa-arrow-right"></i></button>
+          </div>
+        </div>
+
+        <!-- STEP 3 -->
+        <div id="v3" class="step-view">
+          <h2 style="font-family:var(--font-display); font-size:17px; margin-bottom:12px;"><i class="fa-solid fa-users-rectangle" style="color:var(--indigo);"></i> Langkah 3: Pilih Grup Tujuan</h2>
+          <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
+            <span style="padding:5px 11px; border-radius:99px; background:var(--indigo-soft); color:var(--indigo); font-size:12px; font-weight:700;">+ #promo-utama (13 grup)</span>
+            <span style="padding:5px 11px; border-radius:99px; background:var(--gold-soft); color:var(--gold); font-size:12px; font-weight:700;">+ #reseller (8 grup)</span>
+          </div>
+          <div class="group-row checked"><div><strong>Grup Jual Beli Digital Indonesia</strong><div style="font-size:11px; color:var(--subtle);">#promo-utama</div></div><i class="fa-solid fa-circle-check" style="color:var(--indigo);"></i></div>
+          <div class="group-row checked"><div><strong>Komunitas Reseller AI &amp; SaaS</strong><div style="font-size:11px; color:var(--subtle);">#promo-utama #reseller</div></div><i class="fa-solid fa-circle-check" style="color:var(--indigo);"></i></div>
+          <div class="group-row checked"><div><strong>Lapak Promosi Bebas 24 Jam</strong><div style="font-size:11px; color:var(--subtle);">#promo-utama</div></div><i class="fa-solid fa-circle-check" style="color:var(--indigo);"></i></div>
+          <div class="foot-nav">
+            <button class="btn btn-soft" onclick="goStep(2)"><i class="fa-solid fa-arrow-left"></i> Kembali</button>
+            <button class="btn btn-primary" onclick="goStep(4)">Lanjut: Atur Jadwal 24 Jam <i class="fa-solid fa-arrow-right"></i></button>
+          </div>
+        </div>
+
+        <!-- STEP 4 -->
+        <div id="v4" class="step-view">
+          <h2 style="font-family:var(--font-display); font-size:17px; margin-bottom:12px;"><i class="fa-regular fa-calendar-check" style="color:var(--emerald);"></i> Langkah 4: Jadwal Forward 24 Jam (Tanpa Batas Jam Kerja &amp; Harian)</h2>
+          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:16px;">
+            <div style="border:1.5px solid var(--border); border-radius:14px; padding:12px;"><strong>Kirim Sekarang</strong><div style="font-size:11px; color:var(--subtle);">Langsung antre</div></div>
+            <div style="border:1.5px solid var(--indigo); background:var(--indigo-soft); border-radius:14px; padding:12px;"><strong style="color:var(--indigo);">Multi Slot (+1 Jam)</strong><div style="font-size:11px; color:var(--muted);">Generate 6x tiap 1 jam</div></div>
+            <div style="border:1.5px solid var(--border); border-radius:14px; padding:12px;"><strong>Berulang 24 Jam</strong><div style="font-size:11px; color:var(--subtle);">Hingga 24x per hari</div></div>
+          </div>
+          <div style="background:#F8FAFE; border:1px solid var(--border); border-radius:14px; padding:14px; font-size:12.5px;">
+            <strong>Ringkasan Siap Aktif:</strong> Forward pesan master dari <code>+6282112488834</code> ke <strong>13 grup aktif</strong> · <strong>6 jadwal (+1 jam)</strong> mulai 12:00 WIB.
+          </div>
+          <div class="foot-nav">
+            <button class="btn btn-soft" onclick="goStep(3)"><i class="fa-solid fa-arrow-left"></i> Kembali</button>
+            <button class="btn btn-emerald" onclick="alert('Tugas Forward Grup aktif & terjadwal!')"><i class="fa-solid fa-rocket"></i> Aktifkan Forward Grup</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- COMPACT PERSISTENT PREVIEW -->
+      <aside class="wa-mini">
+        <div style="font-size:11.5px; color:#8696A0; margin-bottom:10px; display:flex; justify-content:space-between;">
+          <span><i class="fa-brands fa-whatsapp" style="color:#34D399;"></i> Pratinjau Pesan Master</span>
+          <span>Banner + Caption</span>
+        </div>
+        <div class="wa-bbl">
+          <div style="height:125px; border-radius:9px; background:linear-gradient(135deg,#1E1B4B,#4338CA 60%,#F59E0B 145%); padding:12px; display:flex; align-items:center; justify-content:space-between; margin-bottom:7px;">
+            <div style="font-family:var(--font-display); font-weight:800; font-size:14px; line-height:1.15;">SMARTER WITH AI.<br/>BETTER WITH <span style="color:#FDE68A;">RAJAHEMAT.</span></div>
+            <i class="fa-solid fa-robot" style="font-size:26px; color:#FDE68A;"></i>
+          </div>
+          <div id="pvTitle" style="font-weight:700;"></div>
+          <div style="font-style:italic; font-size:11px; opacity:0.8;">Diperbarui: 17 Dec 2026, 11:17 WIB</div>
+          <div class="wa-quote">
+            <div id="pvProd" style="font-weight:700;"></div>
+            <div id="pvSub" style="font-size:11px;"></div>
+            <pre id="pvTiers" style="font-family:var(--font-mono); font-size:10.5px; color:#A7F3D0; margin-top:4px; white-space:pre-wrap;"></pre>
+          </div>
+          <div style="font-size:11.5px; margin-top:6px;">
+            ⚡ Order Bot: <span id="pvL1" style="color:#53BDEB; text-decoration:underline;"></span><br/>
+            🌐 Store: <span id="pvL2" style="color:#53BDEB; text-decoration:underline;"></span>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    function goStep(n) {
+      for (let i = 1; i <= 4; i++) {
+        document.getElementById('v' + i).classList.toggle('active', i === n);
+        const card = document.getElementById('st' + i);
+        card.classList.remove('active', 'done');
+        if (i === n) card.classList.add('active');
+        else if (i < n) card.classList.add('done');
+      }
+    }
+    function syncPrev() {
+      document.getElementById('pvTitle').textContent = document.getElementById('gTitle').value;
+      document.getElementById('pvProd').textContent = document.getElementById('gProd').value;
+      document.getElementById('pvSub').textContent = document.getElementById('gSub').value;
+      document.getElementById('pvTiers').textContent = document.getElementById('gTiers').value;
+      document.getElementById('pvL1').textContent = document.getElementById('gL1').value;
+      document.getElementById('pvL2').textContent = document.getElementById('gL2').value;
+    }
+    syncPrev();
+  </script>
+</body>
+</html>

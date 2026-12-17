@@ -35,9 +35,23 @@ interface SourceMessageOption {
     timestamp: string | null;
 }
 
+interface StagedSourceProp {
+    whatsapp_account_id: number | null;
+    name: string;
+    source_type: 'promo_studio';
+    source_chat_id: string;
+    source_provider_message_id: string;
+    source_preview: string;
+    source_has_media: boolean;
+    source_sender_label: string;
+    banner_url: string | null;
+    staging_phone: string | null;
+}
+
 interface Props {
     accounts: AccountOption[];
     groups: GroupOption[];
+    stagedSource?: StagedSourceProp | null;
 }
 
 const DAY_LABELS = [
@@ -117,11 +131,13 @@ function generateHourlyRangeTimes(startHm: string, endHm: string): string[] {
     return times;
 }
 
-export default function GroupForwardsCreate({ accounts, groups }: Props) {
+export default function GroupForwardsCreate({ accounts, groups, stagedSource = null }: Props) {
     const { errors: pageErrors } = usePage<SharedProps>().props;
     const firstReady = accounts.find((a) => a.can_send) ?? accounts[0];
+    const initialAccountId = stagedSource?.whatsapp_account_id ?? firstReady?.id ?? ('' as string | number);
 
-    const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
+    const [step, setStep] = useState<1 | 2 | 3 | 4>(stagedSource ? 2 : 1);
+    const [activeStagedSource, setActiveStagedSource] = useState<StagedSourceProp | null>(stagedSource);
     const [sourceTab, setSourceTab] = useState<'inbox' | 'waha_chat'>('inbox');
     const [inboxSearch, setInboxSearch] = useState('');
     const [wahaChats, setWahaChats] = useState<SourceChatOption[]>([]);
@@ -137,14 +153,14 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
     const fetchSeqRef = useRef(0);
 
     const form = useForm({
-        whatsapp_account_id: firstReady?.id ?? ('' as string | number),
-        name: '',
-        source_type: 'inbox' as 'inbox' | 'waha_chat',
-        source_chat_id: '',
-        source_provider_message_id: '',
-        source_preview: '',
-        source_has_media: false,
-        source_sender_label: '',
+        whatsapp_account_id: initialAccountId,
+        name: stagedSource?.name ?? '',
+        source_type: (stagedSource ? 'promo_studio' : 'inbox') as 'inbox' | 'waha_chat' | 'promo_studio',
+        source_chat_id: stagedSource?.source_chat_id ?? '',
+        source_provider_message_id: stagedSource?.source_provider_message_id ?? '',
+        source_preview: stagedSource?.source_preview ?? '',
+        source_has_media: stagedSource?.source_has_media ?? false,
+        source_sender_label: stagedSource?.source_sender_label ?? '',
         target_group_jids: [] as string[],
         schedule_mode: 'now' as 'now' | 'multi_once' | 'recurring',
         scheduled_slots_wib: [''] as string[],
@@ -301,7 +317,7 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
     };
 
     useEffect(() => {
-        if (!accountId) return;
+        if (!accountId || step !== 1) return;
         if (sourceTab === 'inbox') {
             loadInboxMessages('');
         } else {
@@ -313,9 +329,10 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
         return () => {
             fetchAbortRef.current?.abort();
         };
-    }, [accountId, sourceTab]);
+    }, [accountId, sourceTab, step]);
 
     const selectSourceMessage = (msg: SourceMessageOption) => {
+        setActiveStagedSource(null);
         form.setData({
             ...form.data,
             source_type: sourceTab,
@@ -448,9 +465,11 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
                                         setSourceMessages([]);
                                         setInboxSearch('');
                                         setSourceError(null);
+                                        setActiveStagedSource(null);
                                         form.setData({
                                             ...form.data,
                                             whatsapp_account_id: Number(e.target.value),
+                                            source_type: sourceTab,
                                             source_chat_id: '',
                                             source_provider_message_id: '',
                                             source_preview: '',
@@ -483,29 +502,38 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
 
                         {/* Source Tabs */}
                         <div className="border-t border-slate-100 pt-4 space-y-3">
-                            <div className="flex flex-wrap gap-2 items-center">
-                                <button
-                                    type="button"
-                                    onClick={() => setSourceTab('inbox')}
-                                    className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
-                                        sourceTab === 'inbox'
-                                            ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                                            : 'border-slate-300 text-slate-600'
-                                    }`}
+                            <div className="flex flex-wrap gap-2 items-center justify-between">
+                                <div className="flex flex-wrap gap-2 items-center">
+                                    <button
+                                        type="button"
+                                        onClick={() => setSourceTab('inbox')}
+                                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                                            sourceTab === 'inbox'
+                                                ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
+                                                : 'border-slate-300 text-slate-600'
+                                        }`}
+                                    >
+                                        Pilih dari Inbox
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setSourceTab('waha_chat')}
+                                        className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                                            sourceTab === 'waha_chat'
+                                                ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
+                                                : 'border-slate-300 text-slate-600'
+                                        }`}
+                                    >
+                                        Ambil dari Chat / Grup WAHA
+                                    </button>
+                                </div>
+                                <Link
+                                    href="/group-forwards/promo-studio"
+                                    className="royale-btn-soft py-1.5 px-3 text-xs border-indigo-200 text-indigo-800"
                                 >
-                                    Pilih dari Inbox
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => setSourceTab('waha_chat')}
-                                    className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
-                                        sourceTab === 'waha_chat'
-                                            ? 'border-emerald-600 bg-emerald-50 text-emerald-900'
-                                            : 'border-slate-300 text-slate-600'
-                                    }`}
-                                >
-                                    Ambil dari Chat / Grup WAHA
-                                </button>
+                                    <i className="fa-solid fa-wand-magic-sparkles text-indigo-600" aria-hidden="true" />
+                                    <span>Buat Pesan Promo di Promo Studio</span>
+                                </Link>
                             </div>
 
                             {sourceTab === 'inbox' ? (
@@ -604,9 +632,23 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
                             </div>
 
                             {form.data.source_provider_message_id && (
-                                <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900">
-                                    <strong>Pesan Terpilih:</strong> {form.data.source_sender_label} —{' '}
-                                    <span className="text-emerald-800">{form.data.source_preview || '[Media]'}</span>
+                                <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-900 flex items-center gap-3">
+                                    {form.data.source_type === 'promo_studio' && activeStagedSource?.banner_url && (
+                                        <img
+                                            src={activeStagedSource.banner_url}
+                                            alt="Banner Master Promo"
+                                            className="h-11 w-14 rounded-lg object-cover border border-emerald-200 shrink-0"
+                                        />
+                                    )}
+                                    <div className="min-w-0">
+                                        <strong>
+                                            {form.data.source_type === 'promo_studio'
+                                                ? 'Pesan Master Promo Studio Terkunci:'
+                                                : 'Pesan Terpilih:'}
+                                        </strong>{' '}
+                                        {form.data.source_sender_label} —{' '}
+                                        <span className="text-emerald-800">{form.data.source_preview || '[Media]'}</span>
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -626,6 +668,35 @@ export default function GroupForwardsCreate({ accounts, groups }: Props) {
 
                 {step === 2 && (
                     <div className="space-y-4">
+                        {form.data.source_type === 'promo_studio' && activeStagedSource && (
+                            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                                <div className="flex items-center gap-3 min-w-0">
+                                    {activeStagedSource.banner_url && (
+                                        <img
+                                            src={activeStagedSource.banner_url}
+                                            alt="Banner Master Promo"
+                                            className="h-12 w-16 rounded-xl object-cover border border-emerald-200 shrink-0"
+                                        />
+                                    )}
+                                    <div className="min-w-0">
+                                        <div className="font-bold text-emerald-900 flex items-center gap-1.5">
+                                            <i className="fa-solid fa-lock text-emerald-600" aria-hidden="true" />
+                                            <span>Sumber Terkunci dari Promo Studio — {form.data.name}</span>
+                                        </div>
+                                        <div className="text-[11px] text-emerald-800 truncate max-w-xl">
+                                            {form.data.source_sender_label} · {form.data.source_preview || '[Banner Promo]'}
+                                        </div>
+                                    </div>
+                                </div>
+                                <Link
+                                    href="/group-forwards/promo-studio"
+                                    className="text-emerald-800 font-semibold hover:underline shrink-0"
+                                >
+                                    Edit di Promo Studio &rarr;
+                                </Link>
+                            </div>
+                        )}
+
                         <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="text-xs text-slate-700">
                                 Grup terpilih: <strong className="text-emerald-700">{form.data.target_group_jids.length}</strong> dari{' '}

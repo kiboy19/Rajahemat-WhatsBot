@@ -15,6 +15,7 @@ class GroupForwardJob extends Model
 
     public const SOURCE_INBOX = 'inbox';
     public const SOURCE_WAHA_CHAT = 'waha_chat';
+    public const SOURCE_PROMO_STUDIO = 'promo_studio';
 
     public const MODE_NOW = 'now';
     public const MODE_MULTI_ONCE = 'multi_once';
