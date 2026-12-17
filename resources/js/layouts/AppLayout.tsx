@@ -42,6 +42,7 @@ export function AppLayout({ title, subtitle, children, fullHeight = false }: App
         { label: 'Kontak', href: '/contacts', icon: 'fa-solid fa-address-book', show: isOwner },
         { label: 'Kampanye', href: '/campaigns', icon: 'fa-solid fa-bullhorn', show: isOwner },
         { label: 'Forward Grup', href: '/group-forwards', icon: 'fa-solid fa-share-from-square', show: isOwner },
+        { label: 'Forward Kontak', href: '/contact-forwards', icon: 'fa-solid fa-paper-plane', show: isOwner },
     ].filter((item) => item.show);
 
     const systemNav: NavItem[] = [

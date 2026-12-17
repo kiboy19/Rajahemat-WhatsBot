@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galeri 5 Konsep UI — Grup Kontak &amp; Forward Kontak Distribusi Acak</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    :root {
+      --bg: #F3F5FB; --card: #FFFFFF; --border: #E2E7F5; --text: #14162E;
+      --muted: #515678; --subtle: #7C82A1; --indigo: #4338CA; --indigo-dark: #3730A3;
+      --indigo-soft: #EEF2FF; --gold: #B45309; --gold-soft: #FEF3C7;
+      --emerald: #059669; --emerald-soft: #ECFDF5;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--text); line-height: 1.55; }
+    .hero {
+      background: linear-gradient(135deg, #1E1B4B 0%, #312E81 55%, #4338CA 100%);
+      color: #fff; padding: 36px 24px 44px;
+    }
+    .hero-inner { max-width: 1220px; margin: 0 auto; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 7px; font-size: 11.5px; font-weight: 700;
+      background: rgba(253,230,138,0.16); color: #FDE68A; border: 1px solid rgba(253,230,138,0.35);
+      padding: 5px 12px; border-radius: 99px; margin-bottom: 14px;
+    }
+    .hero h1 { font-family: 'Outfit', sans-serif; font-size: 28px; font-weight: 800; line-height: 1.2; margin-bottom: 10px; }
+    .hero p { color: #C7D2FE; max-width: 780px; font-size: 14px; }
+    .container { max-width: 1220px; margin: -22px auto 48px; padding: 0 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+    .card {
+      background: #fff; border: 1px solid var(--border); border-radius: 22px; padding: 22px;
+      box-shadow: 0 8px 28px rgba(20,22,46,0.06); display: flex; flex-direction: column; justify-content: space-between;
+      transition: transform .18s, box-shadow .18s, border-color .18s;
+    }
+    .card:hover { transform: translateY(-3px); box-shadow: 0 14px 36px rgba(67,56,202,0.12); border-color: #C7D2FE; }
+    .badge-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .num {
+      font-family: 'Outfit', sans-serif; font-size: 11.5px; font-weight: 800;
+      background: var(--indigo-soft); color: var(--indigo); padding: 4px 10px; border-radius: 99px;
+    }
+    .rec {
+      font-size: 11px; font-weight: 700; background: var(--emerald-soft); color: var(--emerald);
+      padding: 3px 9px; border-radius: 99px;
+    }
+    .card h2 { font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+    .card p { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+    .wire {
+      background: #F8FAFE; border: 1px solid var(--border); border-radius: 14px; padding: 12px;
+      margin-bottom: 14px; height: 112px; display: flex; flex-direction: column; gap: 6px; justify-content: center;
+    }
+    .w-row { display: flex; gap: 6px; height: 100%; }
+    .w-box {
+      background: #E0E7FF; border-radius: 8px; flex: 1; display: flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 700; color: #3730A3; text-align: center; padding: 4px;
+    }
+    .w-box.gold { background: #FEF3C7; color: #92400E; }
+    .w-box.green { background: #D1FAE5; color: #065F46; }
+    .w-box.dark { background: #1E1B4B; color: #E0E7FF; }
+    .pros { list-style: none; font-size: 12.5px; color: var(--text); margin-bottom: 18px; display: flex; flex-direction: column; gap: 6px; }
+    .pros li i { color: var(--emerald); margin-right: 6px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      background: var(--indigo); color: #fff; text-decoration: none; font-weight: 700; font-size: 13px;
+      padding: 11px 16px; border-radius: 12px; box-shadow: 0 4px 12px rgba(67,56,202,0.22);
+    }
+    .btn:hover { background: var(--indigo-dark); }
+    .table-card {
+      margin-top: 26px; background: #fff; border: 1px solid var(--border); border-radius: 20px; padding: 22px;
+      overflow-x: auto; box-shadow: 0 4px 18px rgba(20,22,46,0.04);
+    }
+    .table-card h3 { font-family: 'Outfit', sans-serif; font-size: 16px; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid #EEF2F9; text-align: left; }
+    th { font-size: 11px; text-transform: uppercase; color: var(--subtle); background: #F8FAFE; }
+  </style>
+</head>
+<body>
+  <header class="hero">
+    <div class="hero-inner">
+      <div class="pill"><i class="fa-solid fa-crown"></i> Rajahemat Royale · Visual UI Review (Sebelum Implementasi)</div>
+      <h1>5 Konsep UI: Grup Kontak &amp; Forward Kontak Distribusi Acak</h1>
+      <p>Setiap konsep di bawah ini <strong>interaktif penuh</strong> — Anda bisa klik tab <em>Kelola Grup Kontak</em>, <em>Buat &amp; Preview Forward Kontak</em> (dengan simulasi algoritma acak <code>30–100 detik</code>, Mode 1x Kirim / Multi-Sesi, &amp; Soft Warning Anti-Spam), serta <em>Monitor &amp; Integrasi Promo Studio</em>.</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="grid">
+      <!-- Konsep 1 -->
+      <article class="card">
+        <div>
+          <div class="badge-row">
+            <span class="num">KONSEP 1</span>
+            <span class="rec"><i class="fa-solid fa-star"></i> Mirip Bot Telegram Anda</span>
+          </div>
+          <h2>Dual-Panel Commander</h2>
+          <p>Kiri pilih Grup Kontak &amp; daftar kontak, kanan atur sebar acak 30–100 detik (1x Kirim / Multi-Sesi), lalu langsung tampil kotak Preview Jadwal Eksak <code>HH:MM:SS</code> + Soft Warning di bawahnya.</p>
+          <div class="wire">
+            <div class="w-row" style="height:56%;">
+              <div class="w-box">Grup Kontak &amp; Checklist</div>
+              <div class="w-box gold">Sebar Acak 30–100 dtk</div>
+            </div>
+            <div class="w-row" style="height:40%;">
+              <div class="w-box green">Preview Chip Jam Eksak (HH:MM:SS) + Soft Warning</div>
+            </div>
+          </div>
+          <ul class="pros">
+            <li><i class="fa-solid fa-circle-check"></i> Paling akrab dengan workflow bot Telegram Anda</li>
+            <li><i class="fa-solid fa-circle-check"></i> Preview chip jam eksak lebar &amp; lega di bawah</li>
+            <li><i class="fa-solid fa-circle-check"></i> Cocok untuk operator harian yang serba cepat</li>
+          </ul>
+        </div>
+        <a class="btn" href="konsep-1-dual-panel-commander.html"><i class="fa-solid fa-up-right-from-square"></i> Buka Konsep 1</a>
+      </article>
+
+      <!-- Konsep 2 -->
+      <article class="card">
+        <div>
+          <div class="badge-row">
+            <span class="num">KONSEP 2</span>
+            <span class="rec" style="background:#EEF2FF;color:#4338CA;">Ramah Pengguna Baru</span>
+          </div>
+          <h2>Guided 3-Step Flow</h2>
+          <p>Alur bertahap 3 langkah yang tenang dan fokus: (1) Pilih Grup Kontak → (2) Atur Sebar Acak → (3) Preview Jadwal Eksak &amp; Konfirmasi. Sumber pesan Promo Studio tampil sebagai banner tetap di atas.</p>
+          <div class="wire">
+            <div class="w-row" style="height:26%;">
+              <div class="w-box dark">1. Target</div>
+              <div class="w-box">2. Acak Detik</div>
+              <div class="w-box green">3. Preview &amp; Kirim</div>
+            </div>
+            <div class="w-row" style="height:70%;">
+              <div class="w-box" style="background:#EEF2FF;">1 Tugas Fokus Per Layar (Anti-Bingung)</div>
+            </div>
+          </div>
+          <ul class="pros">
+            <li><i class="fa-solid fa-circle-check"></i> Minim kesalahan setting, sangat jelas untuk pembeli SaaS</li>
+            <li><i class="fa-solid fa-circle-check"></i> Selaras dengan Wizard Forward Grup yang sudah ada</li>
+            <li><i class="fa-solid fa-circle-check"></i> Sangat nyaman dibuka di layar laptop kecil / HP</li>
+          </ul>
+        </div>
+        <a class="btn" href="konsep-2-guided-3step-flow.html"><i class="fa-solid fa-up-right-from-square"></i> Buka Konsep 2</a>
+      </article>
+
+      <!-- Konsep 3 -->
+      <article class="card">
+        <div>
+          <div class="badge-row">
+            <span class="num">KONSEP 3</span>
+            <span class="rec"><i class="fa-solid fa-wand-magic-sparkles"></i> Senada Promo Studio</span>
+          </div>
+          <h2>Live Split Timeline</h2>
+          <p>Split-screen 55/45 seperti Promo Studio Split-Screen: atur target &amp; rentang 30–100 detik di kiri, lihat Timeline Jam Eksak &amp; Soft Warning Anti-Spam ter-update otomatis secara live di kanan.</p>
+          <div class="wire">
+            <div class="w-row">
+              <div class="w-box" style="flex:1.15;">Kiri: Grup Kontak + Pengaturan Sebar Acak</div>
+              <div class="w-box green" style="flex:0.85;">Kanan (Sticky): Live Timeline HH:MM:SS</div>
+            </div>
+          </div>
+          <ul class="pros">
+            <li><i class="fa-solid fa-circle-check"></i> Zero-scroll! Ubah detik di kiri, jam langsung berubah di kanan</li>
+            <li><i class="fa-solid fa-circle-check"></i> Konsisten dengan gaya Promo Studio Split-Screen Anda</li>
+            <li><i class="fa-solid fa-circle-check"></i> Tombol Konfirmasi selalu terlihat di panel kanan</li>
+          </ul>
+        </div>
+        <a class="btn" href="konsep-3-live-split-timeline.html"><i class="fa-solid fa-up-right-from-square"></i> Buka Konsep 3</a>
+      </article>
+
+      <!-- Konsep 4 -->
+      <article class="card">
+        <div>
+          <div class="badge-row">
+            <span class="num">KONSEP 4</span>
+            <span class="rec" style="background:#FEF3C7;color:#92400E;">Gaya CRM Modern</span>
+          </div>
+          <h2>CRM Hub + Slide-Over Drawer</h2>
+          <p>Berangkat dari kartu-kartu Grup Kontak (Buyer ChatGPT, Reseller, dll.). Klik <strong>Forward ke Grup Ini</strong> pada kartu mana saja → panel laci geser (drawer) terbuka untuk atur sebar acak &amp; preview.</p>
+          <div class="wire">
+            <div class="w-row">
+              <div class="w-box" style="flex:1.1;">Kartu Grup Kontak (Buyer, Reseller, VIP)</div>
+              <div class="w-box dark" style="flex:0.9;">Slide-Over Drawer Jadwal Acak</div>
+            </div>
+          </div>
+          <ul class="pros">
+            <li><i class="fa-solid fa-circle-check"></i> Pengelolaan Grup Kontak &amp; Forward terasa menyatu</li>
+            <li><i class="fa-solid fa-circle-check"></i> Klik cepat langsung dari kartu segmen pelanggan</li>
+            <li><i class="fa-solid fa-circle-check"></i> Tampilan sangat premium untuk materi jualan produk</li>
+          </ul>
+        </div>
+        <a class="btn" href="konsep-4-crm-hub-drawer.html"><i class="fa-solid fa-up-right-from-square"></i> Buka Konsep 4</a>
+      </article>
+
+      <!-- Konsep 5 -->
+      <article class="card">
+        <div>
+          <div class="badge-row">
+            <span class="num">KONSEP 5</span>
+            <span class="rec" style="background:#F3E8FF;color:#6B21A8;">All-in-One Dashboard</span>
+          </div>
+          <h2>Bento Control Tower</h2>
+          <p>Semua komponen (Sumber Master Promo Studio, Grup Kontak, Sebar Acak, Soft Warning, Preview Chip Jam Eksak, &amp; Monitor Live) tersusun dalam grid kartu Bento yang padat dan elegan.</p>
+          <div class="wire">
+            <div class="w-row" style="height:48%;">
+              <div class="w-box dark">Master Promo</div>
+              <div class="w-box">Grup Kontak</div>
+              <div class="w-box gold">Acak 30–100s</div>
+            </div>
+            <div class="w-row" style="height:48%;">
+              <div class="w-box green" style="flex:1.4;">Preview Chip HH:MM:SS</div>
+              <div class="w-box" style="flex:0.6;">Monitor</div>
+            </div>
+          </div>
+          <ul class="pros">
+            <li><i class="fa-solid fa-circle-check"></i> Semua metrik &amp; kontrol terlihat dalam 1 layar besar</li>
+            <li><i class="fa-solid fa-circle-check"></i> Ringkas untuk admin yang mengelola banyak promo harian</li>
+            <li><i class="fa-solid fa-circle-check"></i> Desain Bento kekinian (gaya Linear / Apple)</li>
+          </ul>
+        </div>
+        <a class="btn" href="konsep-5-bento-control-tower.html"><i class="fa-solid fa-up-right-from-square"></i> Buka Konsep 5</a>
+      </article>
+    </div>
+
+    <section class="table-card">
+      <h3><i class="fa-solid fa-scale-balanced" style="color:#4338CA;margin-right:8px;"></i>Perbandingan Cepat 5 Konsep</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Konsep</th>
+            <th>Pola Utama</th>
+            <th>Keunggulan Terbesar</th>
+            <th>Paling Cocok Jika Anda Ingin...</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Dual-Panel Commander</strong></td>
+            <td>2 Panel Atas + Preview Lebar Bawah</td>
+            <td>Familiar seperti bot Telegram Anda</td>
+            <td>Alur cepat 2 kolom + preview chip yang luas</td>
+          </tr>
+          <tr>
+            <td><strong>2. Guided 3-Step Flow</strong></td>
+            <td>Stepper 1 → 2 → 3</td>
+            <td>Sangat rapi &amp; anti-bingung</td>
+            <td>Pengalaman terstruktur untuk dijual ke klien SaaS</td>
+          </tr>
+          <tr>
+            <td><strong>3. Live Split Timeline</strong></td>
+            <td>Split 55/45 (Form Kiri · Timeline Kanan)</td>
+            <td>Preview jam eksak live tanpa klik ulang</td>
+            <td>Serasi 100% dengan Promo Studio Split-Screen</td>
+          </tr>
+          <tr>
+            <td><strong>4. CRM Hub + Drawer</strong></td>
+            <td>Kartu Grup Kontak + Laci Geser</td>
+            <td>Grup Kontak jadi pusat utama</td>
+            <td>Cepat pilih segmen pelanggan lalu langsung forward</td>
+          </tr>
+          <tr>
+            <td><strong>5. Bento Control Tower</strong></td>
+            <td>Grid Bento All-in-One</td>
+            <td>Kepadatan informasi tinggi &amp; modern</td>
+            <td>Memantau semuanya dalam satu layar lebar</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>
