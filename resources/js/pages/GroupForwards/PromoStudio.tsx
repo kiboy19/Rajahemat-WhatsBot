@@ -72,6 +72,7 @@ interface StagedResult {
 interface Props {
     accounts: AccountOption[];
     templates: PromoTemplateRow[];
+    activeTemplateId?: number | null;
 }
 
 const DEFAULT_USDT_RATE_IDR = 18300;
@@ -102,6 +103,23 @@ function cloneProducts(list: ProductBlock[]): ProductBlock[] {
         subtitle: p.subtitle,
         price_tiers: p.price_tiers.map((t) => ({ ...t })),
     }));
+}
+
+function extractTemplateProducts(tpl: PromoTemplateRow): ProductBlock[] {
+    if (Array.isArray(tpl.products) && tpl.products.length > 0) {
+        return cloneProducts(tpl.products);
+    }
+
+    return [
+        {
+            title: tpl.product_title || '',
+            subtitle: tpl.product_subtitle || '',
+            price_tiers:
+                tpl.price_tiers.length > 0
+                    ? tpl.price_tiers.map((t) => ({ ...t }))
+                    : [{ qty: '', price_idr: '', price_usdt: '' }],
+        },
+    ];
 }
 
 const DEFAULT_CHATGPT_PRESET = {
@@ -330,34 +348,70 @@ function renderCustomWaBody(raw: string, isLight: boolean): ReactNode {
     });
 }
 
-export default function PromoStudio({ accounts, templates }: Props) {
+export default function PromoStudio({ accounts, templates, activeTemplateId = null }: Props) {
     const { errors: pageErrors } = usePage<SharedProps>().props;
     const firstReady = accounts.find((a) => a.can_send) ?? accounts[0];
+    const initialTemplate =
+        templates.find((t) => t.id === activeTemplateId) ?? templates[0] ?? null;
 
-    const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
-    const [accountId, setAccountId] = useState<number | string>(firstReady?.id ?? '');
-    const [templateName, setTemplateName] = useState(DEFAULT_CHATGPT_PRESET.templateName);
-    const [title, setTitle] = useState(DEFAULT_CHATGPT_PRESET.title);
-    const [autoTimestamp, setAutoTimestamp] = useState(DEFAULT_CHATGPT_PRESET.autoTimestamp);
-    const [products, setProducts] = useState<ProductBlock[]>(() => cloneProducts(DEFAULT_CHATGPT_PRESET.products));
-    const [usdtRateIdr, setUsdtRateIdr] = useState<number>(DEFAULT_USDT_RATE_IDR);
-    const [autoConvertUsdt, setAutoConvertUsdt] = useState<boolean>(true);
-    const [highlights, setHighlights] = useState(DEFAULT_CHATGPT_PRESET.highlights);
-    const [ctaHeading, setCtaHeading] = useState(DEFAULT_CHATGPT_PRESET.ctaHeading);
-    const [ctaLinks, setCtaLinks] = useState<CtaLink[]>(DEFAULT_CHATGPT_PRESET.ctaLinks);
+    const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(initialTemplate?.id ?? null);
+    const [accountId, setAccountId] = useState<number | string>(
+        initialTemplate?.whatsapp_account_id ?? firstReady?.id ?? '',
+    );
+    const [templateName, setTemplateName] = useState(
+        initialTemplate ? initialTemplate.name : DEFAULT_CHATGPT_PRESET.templateName,
+    );
+    const [title, setTitle] = useState(
+        initialTemplate ? initialTemplate.title : DEFAULT_CHATGPT_PRESET.title,
+    );
+    const [autoTimestamp, setAutoTimestamp] = useState(
+        initialTemplate ? initialTemplate.auto_timestamp : DEFAULT_CHATGPT_PRESET.autoTimestamp,
+    );
+    const [products, setProducts] = useState<ProductBlock[]>(() =>
+        initialTemplate ? extractTemplateProducts(initialTemplate) : cloneProducts(DEFAULT_CHATGPT_PRESET.products),
+    );
+    const [usdtRateIdr, setUsdtRateIdr] = useState<number>(
+        initialTemplate ? initialTemplate.usdt_rate_idr || DEFAULT_USDT_RATE_IDR : DEFAULT_USDT_RATE_IDR,
+    );
+    const [autoConvertUsdt, setAutoConvertUsdt] = useState<boolean>(
+        initialTemplate ? (initialTemplate.auto_convert_usdt ?? true) : true,
+    );
+    const [highlights, setHighlights] = useState(
+        initialTemplate ? initialTemplate.highlights : DEFAULT_CHATGPT_PRESET.highlights,
+    );
+    const [ctaHeading, setCtaHeading] = useState(
+        initialTemplate ? initialTemplate.cta_heading : DEFAULT_CHATGPT_PRESET.ctaHeading,
+    );
+    const [ctaLinks, setCtaLinks] = useState<CtaLink[]>(() =>
+        initialTemplate
+            ? initialTemplate.cta_links.length > 0
+                ? initialTemplate.cta_links.map((l) => ({ ...l }))
+                : [{ label: '', url: '' }]
+            : DEFAULT_CHATGPT_PRESET.ctaLinks.map((l) => ({ ...l })),
+    );
 
-    const [editorMode, setEditorMode] = useState<'structured' | 'custom'>('structured');
-    const [customCaption, setCustomCaption] = useState('');
+    const [editorMode, setEditorMode] = useState<'structured' | 'custom'>(
+        initialTemplate && initialTemplate.custom_caption.trim() !== '' ? 'custom' : 'structured',
+    );
+    const [customCaption, setCustomCaption] = useState(initialTemplate?.custom_caption ?? '');
     const customTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
     const [bannerFile, setBannerFile] = useState<File | null>(null);
     const [bannerObjectUrl, setBannerObjectUrl] = useState<string | null>(null);
-    const [existingBannerId, setExistingBannerId] = useState<number | null>(null);
-    const [existingBannerUrl, setExistingBannerUrl] = useState<string | null>(null);
-    const [bannerFilename, setBannerFilename] = useState<string | null>(null);
+    const [existingBannerId, setExistingBannerId] = useState<number | null>(
+        initialTemplate?.banner_media_asset_id ?? null,
+    );
+    const [existingBannerUrl, setExistingBannerUrl] = useState<string | null>(
+        initialTemplate?.banner_url ?? null,
+    );
+    const [bannerFilename, setBannerFilename] = useState<string | null>(
+        initialTemplate?.banner_filename ?? null,
+    );
     const [removeBanner, setRemoveBanner] = useState(false);
 
-    const [stagingPhone, setStagingPhone] = useState(firstReady?.default_staging_phone ?? '');
+    const [stagingPhone, setStagingPhone] = useState(
+        initialTemplate?.last_staged_phone || firstReady?.default_staging_phone || '',
+    );
     const [saveDefaultPhone, setSaveDefaultPhone] = useState(true);
     const [saveAsTemplate, setSaveAsTemplate] = useState(true);
 
@@ -674,10 +728,10 @@ export default function PromoStudio({ accounts, templates }: Props) {
         });
     };
 
-    const buildFormData = (includeStaging: boolean): FormData => {
+    const buildFormData = (includeStaging: boolean, asNewTemplate = false): FormData => {
         const fd = new FormData();
         if (accountId) fd.append('whatsapp_account_id', String(accountId));
-        if (selectedTemplateId !== null) fd.append('template_id', String(selectedTemplateId));
+        if (!asNewTemplate && selectedTemplateId !== null) fd.append('template_id', String(selectedTemplateId));
         fd.append('template_name', templateName.trim() || title.trim() || 'Promo Rajahemat');
         fd.append('title', title);
         fd.append('auto_timestamp', autoTimestamp ? '1' : '0');
@@ -709,13 +763,30 @@ export default function PromoStudio({ accounts, templates }: Props) {
         return fd;
     };
 
-    const handleSaveTemplate = () => {
+    const handleSaveTemplate = (asNew = false) => {
         if (savingTemplate) return;
-        const fd = buildFormData(false);
+        const fd = buildFormData(false, asNew);
         router.post('/group-forwards/promo-studio/templates', fd, {
             forceFormData: true,
             preserveScroll: true,
             onStart: () => setSavingTemplate(true),
+            onSuccess: (page) => {
+                const props = page.props as unknown as Partial<Props>;
+                const nextTemplates = Array.isArray(props.templates) ? props.templates : [];
+                const nextActiveId = props.activeTemplateId ?? nextTemplates[0]?.id ?? null;
+                const savedTpl =
+                    nextTemplates.find((t) => t.id === nextActiveId) ?? nextTemplates[0] ?? null;
+
+                if (savedTpl) {
+                    clearLocalBannerFile();
+                    setSelectedTemplateId(savedTpl.id);
+                    setTemplateName(savedTpl.name);
+                    setExistingBannerId(savedTpl.banner_media_asset_id);
+                    setExistingBannerUrl(savedTpl.banner_url);
+                    setBannerFilename(savedTpl.banner_filename);
+                    setRemoveBanner(false);
+                }
+            },
             onFinish: () => setSavingTemplate(false),
         });
     };
@@ -853,12 +924,30 @@ export default function PromoStudio({ accounts, templates }: Props) {
                     <button
                         type="button"
                         disabled={savingTemplate}
-                        onClick={handleSaveTemplate}
-                        className="royale-btn-soft py-1.5 px-3.5 text-xs disabled:opacity-50"
+                        onClick={() => handleSaveTemplate(false)}
+                        className="royale-btn-soft py-1.5 px-3.5 text-xs border-indigo-200 text-indigo-900 disabled:opacity-50"
                     >
-                        <i className="fa-regular fa-bookmark text-indigo-600" aria-hidden="true" />
-                        <span>{savingTemplate ? 'Menyimpan...' : selectedTemplateId ? 'Perbarui Template' : 'Simpan Template'}</span>
+                        <i className="fa-solid fa-floppy-disk text-indigo-600" aria-hidden="true" />
+                        <span>
+                            {savingTemplate
+                                ? 'Menyimpan...'
+                                : selectedTemplateId
+                                  ? 'Simpan Perubahan'
+                                  : 'Simpan Template'}
+                        </span>
                     </button>
+                    {selectedTemplateId !== null && (
+                        <button
+                            type="button"
+                            disabled={savingTemplate}
+                            onClick={() => handleSaveTemplate(true)}
+                            className="royale-btn-soft py-1.5 px-3 text-xs disabled:opacity-50"
+                            title="Simpan sebagai salinan template baru"
+                        >
+                            <i className="fa-regular fa-copy text-indigo-600" aria-hidden="true" />
+                            <span>Simpan Baru</span>
+                        </button>
+                    )}
                 </div>
             </div>
 

@@ -380,7 +380,9 @@ class PromoStudioService
         ];
 
         if ($existing !== null) {
-            $existing->update($attributes);
+            $existing->fill($attributes);
+            $existing->updated_at = CarbonImmutable::now('UTC');
+            $existing->save();
 
             return $existing->fresh(['bannerMedia']);
         }
