@@ -16,6 +16,8 @@ use Illuminate\Validation\ValidationException;
 
 class PromoStudioService
 {
+    public const DEFAULT_USDT_RATE_IDR = 18300;
+
     public function __construct(
         private readonly WahaGatewayInterface $waha,
         private readonly PrivateMediaService $mediaService,
@@ -59,13 +61,36 @@ class PromoStudioService
     }
 
     /**
+     * Convert an IDR price string (e.g. "Rp30.000" or "30000") into a formatted USDT string using exact 2-decimal ceiling.
+     */
+    public function calculateUsdtFromIdr(string $priceIdr, int $rateIdr = self::DEFAULT_USDT_RATE_IDR): string
+    {
+        if ($rateIdr <= 0) {
+            return '';
+        }
+
+        $digits = preg_replace('/\D+/', '', $priceIdr) ?? '';
+        if ($digits === '' || (int) $digits <= 0) {
+            return '';
+        }
+
+        $idr = (int) $digits;
+        $cents = intdiv(($idr * 100) + $rateIdr - 1, $rateIdr);
+
+        return '≈ '.number_format($cents / 100, 2, '.', '').' USDT';
+    }
+
+    /**
      * Sanitize price tier entries.
      *
      * @param  array<int, mixed>  $rawTiers
      * @return list<array{qty: string, price_idr: string, price_usdt: string}>
      */
-    public function sanitizePriceTiers(array $rawTiers): array
-    {
+    public function sanitizePriceTiers(
+        array $rawTiers,
+        bool $autoFillUsdt = false,
+        int $usdtRateIdr = self::DEFAULT_USDT_RATE_IDR,
+    ): array {
         $clean = [];
         foreach ($rawTiers as $tier) {
             if (! is_array($tier)) {
@@ -74,6 +99,10 @@ class PromoStudioService
             $qty = mb_substr(trim((string) ($tier['qty'] ?? '')), 0, 40);
             $idr = mb_substr(trim((string) ($tier['price_idr'] ?? '')), 0, 40);
             $usdt = mb_substr(trim((string) ($tier['price_usdt'] ?? '')), 0, 40);
+
+            if ($autoFillUsdt && $usdt === '' && $idr !== '' && $usdtRateIdr > 0) {
+                $usdt = $this->calculateUsdtFromIdr($idr, $usdtRateIdr);
+            }
 
             if ($qty === '' && $idr === '' && $usdt === '') {
                 continue;
@@ -91,6 +120,85 @@ class PromoStudioService
         }
 
         return $clean;
+    }
+
+    /**
+     * Sanitize multi-product blocks.
+     *
+     * @param  array<int, mixed>  $rawProducts
+     * @return list<array{title: string, subtitle: string, price_tiers: list<array{qty: string, price_idr: string, price_usdt: string}>}>
+     */
+    public function sanitizeProducts(
+        array $rawProducts,
+        bool $autoFillUsdt = false,
+        int $usdtRateIdr = self::DEFAULT_USDT_RATE_IDR,
+    ): array {
+        $clean = [];
+        foreach ($rawProducts as $product) {
+            if (! is_array($product)) {
+                continue;
+            }
+
+            $title = mb_substr(trim((string) ($product['title'] ?? '')), 0, 255);
+            $subtitle = mb_substr(trim((string) ($product['subtitle'] ?? '')), 0, 255);
+            $tiers = $this->sanitizePriceTiers(
+                (array) ($product['price_tiers'] ?? []),
+                $autoFillUsdt,
+                $usdtRateIdr,
+            );
+
+            if ($title === '' && $subtitle === '' && $tiers === []) {
+                continue;
+            }
+
+            $clean[] = [
+                'title' => $title,
+                'subtitle' => $subtitle,
+                'price_tiers' => $tiers,
+            ];
+
+            if (count($clean) >= 15) {
+                break;
+            }
+        }
+
+        return $clean;
+    }
+
+    /**
+     * Resolve product blocks from either the new multi-product `products` array or legacy single-product fields.
+     *
+     * @param  array<string, mixed>  $input
+     * @return list<array{title: string, subtitle: string, price_tiers: list<array{qty: string, price_idr: string, price_usdt: string}>}>
+     */
+    public function resolveProducts(array $input): array
+    {
+        $autoConvertUsdt = filter_var($input['auto_convert_usdt'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $usdtRateIdr = isset($input['usdt_rate_idr']) && is_numeric($input['usdt_rate_idr'])
+            ? max(100, (int) $input['usdt_rate_idr'])
+            : self::DEFAULT_USDT_RATE_IDR;
+
+        if (isset($input['products']) && is_array($input['products']) && $input['products'] !== []) {
+            return $this->sanitizeProducts($input['products'], $autoConvertUsdt, $usdtRateIdr);
+        }
+
+        $legacyTitle = trim((string) ($input['product_title'] ?? ''));
+        $legacySub = trim((string) ($input['product_subtitle'] ?? ''));
+        $legacyTiers = $this->sanitizePriceTiers(
+            (array) ($input['price_tiers'] ?? []),
+            $autoConvertUsdt,
+            $usdtRateIdr,
+        );
+
+        if ($legacyTitle === '' && $legacySub === '' && $legacyTiers === []) {
+            return [];
+        }
+
+        return [[
+            'title' => mb_substr($legacyTitle, 0, 255),
+            'subtitle' => mb_substr($legacySub, 0, 255),
+            'price_tiers' => $legacyTiers,
+        ]];
     }
 
     /**
@@ -157,35 +265,34 @@ class PromoStudioService
             $blocks[] = implode("\n", $headerLines);
         }
 
-        // Product & price tiers block (WhatsApp native quote + monospace alignment)
-        $productTitle = trim((string) ($input['product_title'] ?? ''));
-        $productSub = trim((string) ($input['product_subtitle'] ?? ''));
-        $tiers = $this->sanitizePriceTiers((array) ($input['price_tiers'] ?? []));
-
-        $productLines = [];
-        if ($productTitle !== '') {
-            $productLines[] = "> *{$productTitle}*";
-        }
-        if ($productSub !== '') {
-            $productLines[] = "> {$productSub}";
-        }
-        if ($tiers !== []) {
-            $maxQtyLen = max(array_map(static fn (array $t): int => mb_strlen($t['qty']), $tiers));
-            $padWidth = max($maxQtyLen, 6);
-            $monoLines = [];
-            foreach ($tiers as $t) {
-                $qtyPadded = $t['qty'].str_repeat(' ', max(1, ($padWidth - mb_strlen($t['qty'])) + 1));
-                $line = "{$qtyPadded}: {$t['price_idr']}";
-                if ($t['price_usdt'] !== '') {
-                    $line .= " ({$t['price_usdt']})";
-                }
-                $monoLines[] = trim($line);
+        // Product & price tiers blocks (supports 1 to 15 products in WhatsApp native quote + monospace alignment)
+        foreach ($this->resolveProducts($input) as $product) {
+            $productLines = [];
+            if ($product['title'] !== '') {
+                $productLines[] = "> *{$product['title']}*";
             }
-            $productLines[] = "```\n".implode("\n", $monoLines)."\n```";
-        }
+            if ($product['subtitle'] !== '') {
+                $productLines[] = "> {$product['subtitle']}";
+            }
+            if ($product['price_tiers'] !== []) {
+                $tiers = $product['price_tiers'];
+                $maxQtyLen = max(array_map(static fn (array $t): int => mb_strlen($t['qty']), $tiers));
+                $padWidth = max($maxQtyLen, 6);
+                $monoLines = [];
+                foreach ($tiers as $t) {
+                    $qtyPadded = $t['qty'].str_repeat(' ', max(1, ($padWidth - mb_strlen($t['qty'])) + 1));
+                    $line = "{$qtyPadded}: {$t['price_idr']}";
+                    if ($t['price_usdt'] !== '') {
+                        $line .= " ({$t['price_usdt']})";
+                    }
+                    $monoLines[] = trim($line);
+                }
+                $productLines[] = "```\n".implode("\n", $monoLines)."\n```";
+            }
 
-        if ($productLines !== []) {
-            $blocks[] = implode("\n", $productLines);
+            if ($productLines !== []) {
+                $blocks[] = implode("\n", $productLines);
+            }
         }
 
         $highlights = trim((string) ($input['highlights'] ?? ''));
@@ -245,6 +352,12 @@ class PromoStudioService
 
         $title = mb_substr(trim((string) ($input['title'] ?? 'Promo Rajahemat')), 0, 255);
         $name = mb_substr(trim((string) ($input['template_name'] ?? '')) ?: $title, 0, 160);
+        $usdtRateIdr = isset($input['usdt_rate_idr']) && is_numeric($input['usdt_rate_idr'])
+            ? max(100, min(10000000, (int) $input['usdt_rate_idr']))
+            : self::DEFAULT_USDT_RATE_IDR;
+        $autoConvertUsdt = filter_var($input['auto_convert_usdt'] ?? true, FILTER_VALIDATE_BOOLEAN);
+        $products = $this->resolveProducts($input);
+        $firstProduct = $products[0] ?? null;
 
         $attributes = [
             'whatsapp_account_id' => isset($input['whatsapp_account_id']) && is_numeric($input['whatsapp_account_id'])
@@ -253,9 +366,12 @@ class PromoStudioService
             'name' => $name,
             'title' => $title,
             'auto_timestamp' => filter_var($input['auto_timestamp'] ?? true, FILTER_VALIDATE_BOOLEAN),
-            'product_title' => $this->nullableTrim($input['product_title'] ?? null, 255),
-            'product_subtitle' => $this->nullableTrim($input['product_subtitle'] ?? null, 255),
-            'price_tiers' => $this->sanitizePriceTiers((array) ($input['price_tiers'] ?? [])),
+            'product_title' => $firstProduct !== null && $firstProduct['title'] !== '' ? $firstProduct['title'] : null,
+            'product_subtitle' => $firstProduct !== null && $firstProduct['subtitle'] !== '' ? $firstProduct['subtitle'] : null,
+            'price_tiers' => $firstProduct['price_tiers'] ?? [],
+            'products' => $products,
+            'usdt_rate_idr' => $usdtRateIdr,
+            'auto_convert_usdt' => $autoConvertUsdt,
             'highlights' => $this->nullableTrim($input['highlights'] ?? null, 2000),
             'cta_heading' => $this->nullableTrim($input['cta_heading'] ?? null, 255),
             'cta_links' => $this->sanitizeCtaLinks((array) ($input['cta_links'] ?? [])),
@@ -328,6 +444,7 @@ class PromoStudioService
         $caption = '';
         $hasTextFields = trim((string) ($input['title'] ?? '')) !== ''
             || trim((string) ($input['product_title'] ?? '')) !== ''
+            || $this->resolveProducts($input) !== []
             || trim((string) ($input['highlights'] ?? '')) !== ''
             || trim((string) ($input['custom_caption'] ?? '')) !== '';
 

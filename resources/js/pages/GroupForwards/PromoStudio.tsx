@@ -18,6 +18,12 @@ interface PriceTier {
     price_usdt: string;
 }
 
+interface ProductBlock {
+    title: string;
+    subtitle: string;
+    price_tiers: PriceTier[];
+}
+
 interface CtaLink {
     label: string;
     url: string;
@@ -32,6 +38,9 @@ interface PromoTemplateRow {
     product_title: string;
     product_subtitle: string;
     price_tiers: PriceTier[];
+    products: ProductBlock[];
+    usdt_rate_idr: number;
+    auto_convert_usdt: boolean;
     highlights: string;
     cta_heading: string;
     cta_links: CtaLink[];
@@ -65,18 +74,54 @@ interface Props {
     templates: PromoTemplateRow[];
 }
 
+const DEFAULT_USDT_RATE_IDR = 18300;
+
+function calculateUsdtFromIdr(priceIdr: string, rateIdr: number): string {
+    if (!Number.isFinite(rateIdr) || rateIdr <= 0) return '';
+    const digits = priceIdr.replace(/\D+/g, '');
+    if (!digits) return '';
+    const idr = Number(digits);
+    if (!Number.isFinite(idr) || idr <= 0) return '';
+    const cents = Math.floor((idr * 100 + rateIdr - 1) / rateIdr);
+    return `≈ ${(cents / 100).toFixed(2)} USDT`;
+}
+
+function recalculateProductsUsdt(list: ProductBlock[], rateIdr: number): ProductBlock[] {
+    return list.map((prod) => ({
+        ...prod,
+        price_tiers: prod.price_tiers.map((tier) => ({
+            ...tier,
+            price_usdt: tier.price_idr.trim() ? calculateUsdtFromIdr(tier.price_idr, rateIdr) : '',
+        })),
+    }));
+}
+
+function cloneProducts(list: ProductBlock[]): ProductBlock[] {
+    return list.map((p) => ({
+        title: p.title,
+        subtitle: p.subtitle,
+        price_tiers: p.price_tiers.map((t) => ({ ...t })),
+    }));
+}
+
 const DEFAULT_CHATGPT_PRESET = {
     templateName: 'Promo ChatGPT Plus Private',
     title: '🔥 PROMO SPESIAL — OFFICIAL RAJAHEMAT',
     autoTimestamp: true,
-    productTitle: '✅ ChatGPT Plus 1 Bulan Private',
-    productSubtitle: '🔹 BILL PIX - Garansi 1 Hari (Stok: 13)',
-    priceTiers: [
-        { qty: '1-4 pcs', price_idr: 'Rp30.000', price_usdt: '≈ 1.64 USDT' },
-        { qty: '5-9 pcs', price_idr: 'Rp28.000', price_usdt: '≈ 1.54 USDT' },
-        { qty: '10-14 pcs', price_idr: 'Rp26.000', price_usdt: '≈ 1.43 USDT' },
-        { qty: '15+ pcs', price_idr: 'Rp25.000', price_usdt: '≈ 1.37 USDT' },
-    ],
+    usdtRateIdr: DEFAULT_USDT_RATE_IDR,
+    autoConvertUsdt: true,
+    products: [
+        {
+            title: '✅ ChatGPT Plus 1 Bulan Private',
+            subtitle: '🔹 BILL PIX - Garansi 1 Hari (Stok: 13)',
+            price_tiers: [
+                { qty: '1-4 pcs', price_idr: 'Rp30.000', price_usdt: '≈ 1.64 USDT' },
+                { qty: '5-9 pcs', price_idr: 'Rp28.000', price_usdt: '≈ 1.54 USDT' },
+                { qty: '10-14 pcs', price_idr: 'Rp26.000', price_usdt: '≈ 1.43 USDT' },
+                { qty: '15+ pcs', price_idr: 'Rp25.000', price_usdt: '≈ 1.37 USDT' },
+            ],
+        },
+    ] as ProductBlock[],
     highlights:
         '⚡ *Kirim Otomatis 24/7* — Tanpa antre admin, akun langsung masuk setelah bayar.\n💳 *Bayar Bebas & Mudah* — QRIS, Saldo, atau Crypto USDT (Binance Pay · 0% Fee).',
     ctaHeading: '👇 Amankan stok Anda sekarang lewat tautan di bawah:',
@@ -90,13 +135,19 @@ const DEFAULT_BOOSTER_PRESET = {
     templateName: 'Promo Booster IG Bergaransi',
     title: '🚀 PROMO BOOSTER SOSMED — OFFICIAL RAJAHEMAT',
     autoTimestamp: true,
-    productTitle: '✅ Instagram Followers HQ Bergaransi',
-    productSubtitle: '🔹 Refill 30 Hari · Tanpa Password (Ready 24/7)',
-    priceTiers: [
-        { qty: '1.000 flw', price_idr: 'Rp25.000', price_usdt: '' },
-        { qty: '5.000 flw', price_idr: 'Rp115.000', price_usdt: '' },
-        { qty: '10.000 flw', price_idr: 'Rp210.000', price_usdt: '' },
-    ],
+    usdtRateIdr: DEFAULT_USDT_RATE_IDR,
+    autoConvertUsdt: false,
+    products: [
+        {
+            title: '✅ Instagram Followers HQ Bergaransi',
+            subtitle: '🔹 Refill 30 Hari · Tanpa Password (Ready 24/7)',
+            price_tiers: [
+                { qty: '1.000 flw', price_idr: 'Rp25.000', price_usdt: '' },
+                { qty: '5.000 flw', price_idr: 'Rp115.000', price_usdt: '' },
+                { qty: '10.000 flw', price_idr: 'Rp210.000', price_usdt: '' },
+            ],
+        },
+    ] as ProductBlock[],
     highlights:
         '⚡ *Proses Cepat & Aman* — Cukup kirim username, tanpa password akun.\n🛡️ *Bergaransi Refill 30 Hari* — Cocok untuk jualan, personal branding, & reseller.',
     ctaHeading: '👇 Order langsung via WhatsApp Admin:',
@@ -153,9 +204,7 @@ function buildStructuredCaption(params: {
     title: string;
     autoTimestamp: boolean;
     wibFull: string;
-    productTitle: string;
-    productSubtitle: string;
-    priceTiers: PriceTier[];
+    products: ProductBlock[];
     highlights: string;
     ctaHeading: string;
     ctaLinks: CtaLink[];
@@ -167,12 +216,14 @@ function buildStructuredCaption(params: {
     if (params.autoTimestamp) headerLines.push(`_Diperbarui: ${params.wibFull}_`);
     if (headerLines.length > 0) blocks.push(headerLines.join('\n'));
 
-    const productLines: string[] = [];
-    if (params.productTitle.trim()) productLines.push(`> *${params.productTitle.trim()}*`);
-    if (params.productSubtitle.trim()) productLines.push(`> ${params.productSubtitle.trim()}`);
-    const mono = buildAlignedTierText(params.priceTiers);
-    if (mono) productLines.push(`\`\`\`\n${mono}\n\`\`\``);
-    if (productLines.length > 0) blocks.push(productLines.join('\n'));
+    for (const prod of params.products) {
+        const productLines: string[] = [];
+        if (prod.title.trim()) productLines.push(`> *${prod.title.trim()}*`);
+        if (prod.subtitle.trim()) productLines.push(`> ${prod.subtitle.trim()}`);
+        const mono = buildAlignedTierText(prod.price_tiers);
+        if (mono) productLines.push(`\`\`\`\n${mono}\n\`\`\``);
+        if (productLines.length > 0) blocks.push(productLines.join('\n'));
+    }
 
     if (params.highlights.trim()) blocks.push(params.highlights.trim());
 
@@ -288,9 +339,9 @@ export default function PromoStudio({ accounts, templates }: Props) {
     const [templateName, setTemplateName] = useState(DEFAULT_CHATGPT_PRESET.templateName);
     const [title, setTitle] = useState(DEFAULT_CHATGPT_PRESET.title);
     const [autoTimestamp, setAutoTimestamp] = useState(DEFAULT_CHATGPT_PRESET.autoTimestamp);
-    const [productTitle, setProductTitle] = useState(DEFAULT_CHATGPT_PRESET.productTitle);
-    const [productSubtitle, setProductSubtitle] = useState(DEFAULT_CHATGPT_PRESET.productSubtitle);
-    const [priceTiers, setPriceTiers] = useState<PriceTier[]>(DEFAULT_CHATGPT_PRESET.priceTiers);
+    const [products, setProducts] = useState<ProductBlock[]>(() => cloneProducts(DEFAULT_CHATGPT_PRESET.products));
+    const [usdtRateIdr, setUsdtRateIdr] = useState<number>(DEFAULT_USDT_RATE_IDR);
+    const [autoConvertUsdt, setAutoConvertUsdt] = useState<boolean>(true);
     const [highlights, setHighlights] = useState(DEFAULT_CHATGPT_PRESET.highlights);
     const [ctaHeading, setCtaHeading] = useState(DEFAULT_CHATGPT_PRESET.ctaHeading);
     const [ctaLinks, setCtaLinks] = useState<CtaLink[]>(DEFAULT_CHATGPT_PRESET.ctaLinks);
@@ -344,20 +395,138 @@ export default function PromoStudio({ accounts, templates }: Props) {
                 title,
                 autoTimestamp,
                 wibFull: wibNow.full,
-                productTitle,
-                productSubtitle,
-                priceTiers,
+                products,
                 highlights,
                 ctaHeading,
                 ctaLinks,
             }),
-        [title, autoTimestamp, wibNow.full, productTitle, productSubtitle, priceTiers, highlights, ctaHeading, ctaLinks],
+        [title, autoTimestamp, wibNow.full, products, highlights, ctaHeading, ctaLinks],
     );
 
     const finalCaptionPreview =
         editorMode === 'custom' && customCaption.trim() !== '' ? customCaption.trim() : structuredCaptionPreview;
 
-    const alignedTierPreview = useMemo(() => buildAlignedTierText(priceTiers), [priceTiers]);
+    const previewProducts = useMemo(
+        () =>
+            products
+                .map((prod) => ({
+                    title: prod.title.trim(),
+                    subtitle: prod.subtitle.trim(),
+                    alignedTiers: buildAlignedTierText(prod.price_tiers),
+                }))
+                .filter((p) => p.title !== '' || p.subtitle !== '' || p.alignedTiers !== ''),
+        [products],
+    );
+
+    const handleUsdtRateChange = (rawValue: string) => {
+        const digits = rawValue.replace(/\D+/g, '');
+        const nextRate = digits ? Math.min(10_000_000, Number(digits)) : 0;
+        setUsdtRateIdr(nextRate);
+        if (autoConvertUsdt && nextRate > 0) {
+            setProducts((prev) => recalculateProductsUsdt(prev, nextRate));
+        }
+    };
+
+    const handleToggleAutoConvertUsdt = (checked: boolean) => {
+        setAutoConvertUsdt(checked);
+        if (checked && usdtRateIdr > 0) {
+            setProducts((prev) => recalculateProductsUsdt(prev, usdtRateIdr));
+        }
+    };
+
+    const clearAllUsdt = () => {
+        setProducts((prev) =>
+            prev.map((prod) => ({
+                ...prod,
+                price_tiers: prod.price_tiers.map((tier) => ({ ...tier, price_usdt: '' })),
+            })),
+        );
+    };
+
+    const updateProductField = (pIdx: number, field: 'title' | 'subtitle', value: string) => {
+        setProducts((prev) => prev.map((prod, idx) => (idx === pIdx ? { ...prod, [field]: value } : prod)));
+    };
+
+    const updateProductTier = (pIdx: number, tIdx: number, field: keyof PriceTier, value: string) => {
+        setProducts((prev) =>
+            prev.map((prod, idx) => {
+                if (idx !== pIdx) return prod;
+                const nextTiers = prod.price_tiers.map((tier, ti) => {
+                    if (ti !== tIdx) return tier;
+                    const updated: PriceTier = { ...tier, [field]: value };
+                    if (field === 'price_idr' && autoConvertUsdt && usdtRateIdr > 0) {
+                        updated.price_usdt = value.trim() ? calculateUsdtFromIdr(value, usdtRateIdr) : '';
+                    }
+                    return updated;
+                });
+                return { ...prod, price_tiers: nextTiers };
+            }),
+        );
+    };
+
+    const addProductBlock = () => {
+        if (products.length >= 15) return;
+        setProducts((prev) => [
+            ...prev,
+            {
+                title: '',
+                subtitle: '',
+                price_tiers: [{ qty: '1-4 pcs', price_idr: '', price_usdt: '' }],
+            },
+        ]);
+    };
+
+    const duplicateProductBlock = (pIdx: number) => {
+        if (products.length >= 15) return;
+        setProducts((prev) => {
+            const source = prev[pIdx];
+            if (!source) return prev;
+            const copy: ProductBlock = {
+                title: source.title,
+                subtitle: source.subtitle,
+                price_tiers: source.price_tiers.map((t) => ({ ...t })),
+            };
+            const next = [...prev];
+            next.splice(pIdx + 1, 0, copy);
+            return next;
+        });
+    };
+
+    const moveProductBlock = (pIdx: number, delta: -1 | 1) => {
+        const target = pIdx + delta;
+        if (target < 0 || target >= products.length) return;
+        setProducts((prev) => {
+            const next = [...prev];
+            const [moved] = next.splice(pIdx, 1);
+            next.splice(target, 0, moved);
+            return next;
+        });
+    };
+
+    const removeProductBlock = (pIdx: number) => {
+        if (products.length <= 1) return;
+        setProducts((prev) => prev.filter((_, idx) => idx !== pIdx));
+    };
+
+    const addTierToProduct = (pIdx: number) => {
+        setProducts((prev) =>
+            prev.map((prod, idx) =>
+                idx === pIdx && prod.price_tiers.length < 20
+                    ? { ...prod, price_tiers: [...prod.price_tiers, { qty: '', price_idr: '', price_usdt: '' }] }
+                    : prod,
+            ),
+        );
+    };
+
+    const removeTierFromProduct = (pIdx: number, tIdx: number) => {
+        setProducts((prev) =>
+            prev.map((prod, idx) =>
+                idx === pIdx
+                    ? { ...prod, price_tiers: prod.price_tiers.filter((_, ti) => ti !== tIdx) }
+                    : prod,
+            ),
+        );
+    };
 
     const handleAccountChange = (newId: number) => {
         const prevAcc = accounts.find((a) => a.id === Number(accountId));
@@ -401,9 +570,9 @@ export default function PromoStudio({ accounts, templates }: Props) {
         setTemplateName(preset.templateName);
         setTitle(preset.title);
         setAutoTimestamp(preset.autoTimestamp);
-        setProductTitle(preset.productTitle);
-        setProductSubtitle(preset.productSubtitle);
-        setPriceTiers(preset.priceTiers.map((t) => ({ ...t })));
+        setUsdtRateIdr(preset.usdtRateIdr);
+        setAutoConvertUsdt(preset.autoConvertUsdt);
+        setProducts(cloneProducts(preset.products));
         setHighlights(preset.highlights);
         setCtaHeading(preset.ctaHeading);
         setCtaLinks(preset.ctaLinks.map((l) => ({ ...l })));
@@ -422,13 +591,24 @@ export default function PromoStudio({ accounts, templates }: Props) {
         setTemplateName(tpl.name);
         setTitle(tpl.title);
         setAutoTimestamp(tpl.auto_timestamp);
-        setProductTitle(tpl.product_title);
-        setProductSubtitle(tpl.product_subtitle);
-        setPriceTiers(
-            tpl.price_tiers.length > 0
-                ? tpl.price_tiers.map((t) => ({ ...t }))
-                : [{ qty: '', price_idr: '', price_usdt: '' }],
-        );
+        setUsdtRateIdr(tpl.usdt_rate_idr || DEFAULT_USDT_RATE_IDR);
+        setAutoConvertUsdt(tpl.auto_convert_usdt ?? true);
+
+        const loadedProducts: ProductBlock[] =
+            Array.isArray(tpl.products) && tpl.products.length > 0
+                ? cloneProducts(tpl.products)
+                : [
+                      {
+                          title: tpl.product_title || '',
+                          subtitle: tpl.product_subtitle || '',
+                          price_tiers:
+                              tpl.price_tiers.length > 0
+                                  ? tpl.price_tiers.map((t) => ({ ...t }))
+                                  : [{ qty: '', price_idr: '', price_usdt: '' }],
+                      },
+                  ];
+        setProducts(loadedProducts);
+
         setHighlights(tpl.highlights);
         setCtaHeading(tpl.cta_heading);
         setCtaLinks(tpl.cta_links.length > 0 ? tpl.cta_links.map((l) => ({ ...l })) : [{ label: '', url: '' }]);
@@ -451,9 +631,15 @@ export default function PromoStudio({ accounts, templates }: Props) {
         setTemplateName('');
         setTitle('');
         setAutoTimestamp(true);
-        setProductTitle('');
-        setProductSubtitle('');
-        setPriceTiers([{ qty: '1-4 pcs', price_idr: '', price_usdt: '' }]);
+        setUsdtRateIdr(DEFAULT_USDT_RATE_IDR);
+        setAutoConvertUsdt(true);
+        setProducts([
+            {
+                title: '',
+                subtitle: '',
+                price_tiers: [{ qty: '1-4 pcs', price_idr: '', price_usdt: '' }],
+            },
+        ]);
         setHighlights('');
         setCtaHeading('👇 Order sekarang:');
         setCtaLinks([{ label: '📲 WhatsApp Admin', url: '' }]);
@@ -495,9 +681,13 @@ export default function PromoStudio({ accounts, templates }: Props) {
         fd.append('template_name', templateName.trim() || title.trim() || 'Promo Rajahemat');
         fd.append('title', title);
         fd.append('auto_timestamp', autoTimestamp ? '1' : '0');
-        fd.append('product_title', productTitle);
-        fd.append('product_subtitle', productSubtitle);
-        fd.append('price_tiers', JSON.stringify(priceTiers));
+        const firstProduct = products[0];
+        fd.append('product_title', firstProduct?.title ?? '');
+        fd.append('product_subtitle', firstProduct?.subtitle ?? '');
+        fd.append('price_tiers', JSON.stringify(firstProduct?.price_tiers ?? []));
+        fd.append('products', JSON.stringify(products));
+        fd.append('usdt_rate_idr', String(usdtRateIdr > 0 ? usdtRateIdr : DEFAULT_USDT_RATE_IDR));
+        fd.append('auto_convert_usdt', autoConvertUsdt ? '1' : '0');
         fd.append('highlights', highlights);
         fd.append('cta_heading', ctaHeading);
         fd.append('cta_links', JSON.stringify(ctaLinks));
@@ -888,107 +1078,240 @@ export default function PromoStudio({ accounts, templates }: Props) {
 
                     {editorMode === 'structured' ? (
                         <>
-                            {/* Section 2: Product & Price Tiers */}
-                            <section className="royale-card-lg p-5 space-y-3.5">
+                            {/* Section 2: Multi-Product & Price Tiers + Auto USDT Rate */}
+                            <section className="royale-card-lg p-5 space-y-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <h2 className="font-display text-sm font-bold text-[#14162E] flex items-center gap-2">
                                         <span className="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 text-xs">
                                             <i className="fa-solid fa-tags" aria-hidden="true" />
                                         </span>
                                         2. Blok Produk &amp; Tabel Harga (Kutipan + Monospace)
+                                        <span className="royale-badge bg-indigo-50 text-indigo-700 text-[10px]">
+                                            {products.length} produk
+                                        </span>
                                     </h2>
-                                    {priceTiers.length < 20 && (
+                                    {products.length < 15 && (
                                         <button
                                             type="button"
-                                            onClick={() =>
-                                                setPriceTiers([...priceTiers, { qty: '', price_idr: '', price_usdt: '' }])
-                                            }
-                                            className="royale-btn-soft py-1 px-2.5 text-[11px]"
+                                            onClick={addProductBlock}
+                                            className="royale-btn-soft py-1.5 px-3 text-xs border-indigo-200 text-indigo-800"
                                         >
                                             <i className="fa-solid fa-plus text-indigo-600" aria-hidden="true" />
-                                            <span>Tambah Baris Harga</span>
+                                            <span>Tambah Produk</span>
                                         </button>
                                     )}
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                    <div>
-                                        <label className="block text-xs font-bold text-[#515678] mb-1">Nama Produk</label>
-                                        <input
-                                            type="text"
-                                            value={productTitle}
-                                            onChange={(e) => setProductTitle(e.target.value)}
-                                            placeholder="✅ ChatGPT Plus 1 Bulan Private"
-                                            className="royale-input w-full text-xs"
-                                        />
-                                    </div>
-                                    <div>
-                                        <label className="block text-xs font-bold text-[#515678] mb-1">
-                                            Sub-Info &amp; Stok Live
+                                {/* Auto IDR -> USDT Rate Bar */}
+                                <div className="rounded-2xl border border-indigo-100 bg-[#F8FAFF] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <label className="inline-flex items-center gap-1.5 font-bold text-[#14162E] cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={autoConvertUsdt}
+                                                onChange={(e) => handleToggleAutoConvertUsdt(e.target.checked)}
+                                                className="rounded border-slate-300 text-indigo-600"
+                                            />
+                                            <span>Auto Hitung USDT</span>
                                         </label>
-                                        <input
-                                            type="text"
-                                            value={productSubtitle}
-                                            onChange={(e) => setProductSubtitle(e.target.value)}
-                                            placeholder="🔹 BILL PIX - Garansi 1 Hari (Stok: 13)"
-                                            className="royale-input w-full text-xs"
-                                        />
+
+                                        <div className="inline-flex items-center gap-1.5">
+                                            <span className="text-[11px] font-semibold text-[#515678]">1 USDT = Rp</span>
+                                            <input
+                                                type="text"
+                                                inputMode="numeric"
+                                                value={usdtRateIdr > 0 ? String(usdtRateIdr) : ''}
+                                                onChange={(e) => handleUsdtRateChange(e.target.value)}
+                                                placeholder="18300"
+                                                className="royale-input w-24 py-1 px-2 text-xs font-mono bg-white text-center"
+                                                aria-label="Kurs IDR per 1 USDT"
+                                            />
+                                        </div>
+                                    </div>
+
+                                    <div className="flex items-center gap-2">
+                                        {autoConvertUsdt && usdtRateIdr > 0 ? (
+                                            <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2 py-0.5">
+                                                Rp30.000 &rarr; {calculateUsdtFromIdr('30000', usdtRateIdr)}
+                                            </span>
+                                        ) : (
+                                            <button
+                                                type="button"
+                                                onClick={clearAllUsdt}
+                                                className="text-[11px] font-semibold text-rose-600 hover:underline"
+                                            >
+                                                Kosongkan Semua USDT
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
 
-                                <div className="space-y-2">
-                                    <div className="text-[11px] font-bold text-[#7C82A1]">
-                                        Tier Harga (otomatis diratakan sejajar dalam blok monospace WhatsApp):
-                                    </div>
-                                    {priceTiers.map((tier, idx) => (
+                                {/* Product Cards */}
+                                <div className="space-y-4">
+                                    {products.map((prod, pIdx) => (
                                         <div
-                                            key={idx}
-                                            className="grid grid-cols-1 sm:grid-cols-[1fr_1.1fr_1fr_auto] gap-2 items-center"
+                                            key={pIdx}
+                                            className="rounded-2xl border border-[#DCE2F2] bg-[#FAFBFD] p-4 space-y-3"
                                         >
-                                            <input
-                                                type="text"
-                                                value={tier.qty}
-                                                onChange={(e) => {
-                                                    const next = [...priceTiers];
-                                                    next[idx] = { ...next[idx], qty: e.target.value };
-                                                    setPriceTiers(next);
-                                                }}
-                                                placeholder="1-4 pcs"
-                                                className="royale-input w-full text-xs font-mono"
-                                            />
-                                            <input
-                                                type="text"
-                                                value={tier.price_idr}
-                                                onChange={(e) => {
-                                                    const next = [...priceTiers];
-                                                    next[idx] = { ...next[idx], price_idr: e.target.value };
-                                                    setPriceTiers(next);
-                                                }}
-                                                placeholder="Rp30.000"
-                                                className="royale-input w-full text-xs font-mono"
-                                            />
-                                            <input
-                                                type="text"
-                                                value={tier.price_usdt}
-                                                onChange={(e) => {
-                                                    const next = [...priceTiers];
-                                                    next[idx] = { ...next[idx], price_usdt: e.target.value };
-                                                    setPriceTiers(next);
-                                                }}
-                                                placeholder="≈ 1.64 USDT (opsional)"
-                                                className="royale-input w-full text-xs font-mono"
-                                            />
-                                            <button
-                                                type="button"
-                                                onClick={() =>
-                                                    setPriceTiers(priceTiers.filter((_, i) => i !== idx))
-                                                }
-                                                className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs text-rose-600 hover:bg-rose-100"
-                                                title="Hapus baris"
-                                                aria-label="Hapus baris harga"
-                                            >
-                                                <i className="fa-solid fa-trash" aria-hidden="true" />
-                                            </button>
+                                            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E2E7F5]">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="inline-flex items-center justify-center rounded-lg bg-indigo-600 text-white font-display font-bold text-[11px] px-2 py-0.5">
+                                                        Produk #{pIdx + 1}
+                                                    </span>
+                                                    {prod.title.trim() && (
+                                                        <span className="text-xs font-semibold text-[#515678] truncate max-w-[200px] sm:max-w-[260px]">
+                                                            {prod.title.trim()}
+                                                        </span>
+                                                    )}
+                                                </div>
+
+                                                <div className="flex flex-wrap items-center gap-1.5">
+                                                    {products.length > 1 && (
+                                                        <>
+                                                            <button
+                                                                type="button"
+                                                                disabled={pIdx === 0}
+                                                                onClick={() => moveProductBlock(pIdx, -1)}
+                                                                className="royale-btn-soft py-1 px-2 text-[11px] disabled:opacity-35"
+                                                                title="Naikkan urutan"
+                                                                aria-label={`Naikkan Produk ${pIdx + 1}`}
+                                                            >
+                                                                <i className="fa-solid fa-arrow-up" aria-hidden="true" />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                disabled={pIdx === products.length - 1}
+                                                                onClick={() => moveProductBlock(pIdx, 1)}
+                                                                className="royale-btn-soft py-1 px-2 text-[11px] disabled:opacity-35"
+                                                                title="Turunkan urutan"
+                                                                aria-label={`Turunkan Produk ${pIdx + 1}`}
+                                                            >
+                                                                <i className="fa-solid fa-arrow-down" aria-hidden="true" />
+                                                            </button>
+                                                        </>
+                                                    )}
+                                                    {products.length < 15 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => duplicateProductBlock(pIdx)}
+                                                            className="royale-btn-soft py-1 px-2 text-[11px]"
+                                                            title="Duplikat blok produk"
+                                                            aria-label={`Duplikat Produk ${pIdx + 1}`}
+                                                        >
+                                                            <i className="fa-regular fa-copy text-indigo-600" aria-hidden="true" />
+                                                        </button>
+                                                    )}
+                                                    {prod.price_tiers.length < 20 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => addTierToProduct(pIdx)}
+                                                            className="royale-btn-soft py-1 px-2.5 text-[11px]"
+                                                        >
+                                                            <i className="fa-solid fa-plus text-indigo-600" aria-hidden="true" />
+                                                            <span>Baris Harga</span>
+                                                        </button>
+                                                    )}
+                                                    {products.length > 1 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeProductBlock(pIdx)}
+                                                            className="rounded-xl border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-100"
+                                                            title="Hapus produk ini"
+                                                            aria-label={`Hapus Produk ${pIdx + 1}`}
+                                                        >
+                                                            <i className="fa-solid fa-trash" aria-hidden="true" />
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                <div>
+                                                    <label className="block text-xs font-bold text-[#515678] mb-1">
+                                                        Nama Produk
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        value={prod.title}
+                                                        onChange={(e) => updateProductField(pIdx, 'title', e.target.value)}
+                                                        placeholder="✅ ChatGPT Plus 1 Bulan Private"
+                                                        className="royale-input w-full bg-white text-xs"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-xs font-bold text-[#515678] mb-1">
+                                                        Sub-Info &amp; Stok Live
+                                                    </label>
+                                                    <input
+                                                        type="text"
+                                                        value={prod.subtitle}
+                                                        onChange={(e) => updateProductField(pIdx, 'subtitle', e.target.value)}
+                                                        placeholder="🔹 BILL PIX - Garansi 1 Hari (Stok: 13)"
+                                                        className="royale-input w-full bg-white text-xs"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between text-[11px] font-bold text-[#7C82A1]">
+                                                    <span>Tier Harga (otomatis diratakan sejajar dalam blok monospace):</span>
+                                                    {autoConvertUsdt && (
+                                                        <span className="text-emerald-700 font-semibold">
+                                                            <i className="fa-solid fa-calculator mr-1" aria-hidden="true" />
+                                                            USDT otomatis saat ketik IDR
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {prod.price_tiers.map((tier, tIdx) => (
+                                                    <div
+                                                        key={tIdx}
+                                                        className="grid grid-cols-1 sm:grid-cols-[1fr_1.1fr_1fr_auto] gap-2 items-center"
+                                                    >
+                                                        <input
+                                                            type="text"
+                                                            value={tier.qty}
+                                                            onChange={(e) =>
+                                                                updateProductTier(pIdx, tIdx, 'qty', e.target.value)
+                                                            }
+                                                            placeholder="1-4 pcs"
+                                                            className="royale-input w-full bg-white text-xs font-mono"
+                                                        />
+                                                        <input
+                                                            type="text"
+                                                            value={tier.price_idr}
+                                                            onChange={(e) =>
+                                                                updateProductTier(pIdx, tIdx, 'price_idr', e.target.value)
+                                                            }
+                                                            placeholder="Rp30.000"
+                                                            className="royale-input w-full bg-white text-xs font-mono"
+                                                        />
+                                                        <input
+                                                            type="text"
+                                                            value={tier.price_usdt}
+                                                            onChange={(e) =>
+                                                                updateProductTier(pIdx, tIdx, 'price_usdt', e.target.value)
+                                                            }
+                                                            placeholder={
+                                                                autoConvertUsdt
+                                                                    ? 'Otomatis dari IDR'
+                                                                    : '≈ 1.64 USDT (opsional)'
+                                                            }
+                                                            className={`royale-input w-full text-xs font-mono ${
+                                                                autoConvertUsdt ? 'bg-emerald-50/40' : 'bg-white'
+                                                            }`}
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => removeTierFromProduct(pIdx, tIdx)}
+                                                            className="rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-2 text-xs text-rose-600 hover:bg-rose-100"
+                                                            title="Hapus baris"
+                                                            aria-label="Hapus baris harga"
+                                                        >
+                                                            <i className="fa-solid fa-trash" aria-hidden="true" />
+                                                        </button>
+                                                    </div>
+                                                ))}
+                                            </div>
                                         </div>
                                     ))}
                                 </div>
@@ -1373,35 +1696,30 @@ export default function PromoStudio({ accounts, templates }: Props) {
                                                         </div>
                                                     )}
 
-                                                    {(productTitle.trim() ||
-                                                        productSubtitle.trim() ||
-                                                        alignedTierPreview) && (
+                                                    {previewProducts.map((prod, idx) => (
                                                         <div
+                                                            key={idx}
                                                             className={`border-l-[3.5px] rounded-lg px-2.5 py-2 my-2 ${
                                                                 isLight
                                                                     ? 'border-emerald-600 bg-black/5'
                                                                     : 'border-emerald-400 bg-black/25'
                                                             }`}
                                                         >
-                                                            {productTitle.trim() && (
-                                                                <div className="font-bold">{productTitle.trim()}</div>
+                                                            {prod.title && <div className="font-bold">{prod.title}</div>}
+                                                            {prod.subtitle && (
+                                                                <div className="text-[11.5px] mt-0.5">{prod.subtitle}</div>
                                                             )}
-                                                            {productSubtitle.trim() && (
-                                                                <div className="text-[11.5px] mt-0.5">
-                                                                    {productSubtitle.trim()}
-                                                                </div>
-                                                            )}
-                                                            {alignedTierPreview && (
+                                                            {prod.alignedTiers && (
                                                                 <pre
                                                                     className={`font-mono text-[11px] whitespace-pre overflow-x-auto mt-1.5 leading-snug ${
                                                                         isLight ? 'text-emerald-900' : 'text-emerald-200'
                                                                     }`}
                                                                 >
-                                                                    {alignedTierPreview}
+                                                                    {prod.alignedTiers}
                                                                 </pre>
                                                             )}
                                                         </div>
-                                                    )}
+                                                    ))}
 
                                                     {highlights.trim() && (
                                                         <div className="whitespace-pre-line text-[12px] mt-2 space-y-0.5">

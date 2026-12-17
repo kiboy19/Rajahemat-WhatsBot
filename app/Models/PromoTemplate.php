@@ -15,6 +15,9 @@ class PromoTemplate extends Model
         'product_title',
         'product_subtitle',
         'price_tiers',
+        'products',
+        'usdt_rate_idr',
+        'auto_convert_usdt',
         'highlights',
         'cta_heading',
         'cta_links',
@@ -32,6 +35,9 @@ class PromoTemplate extends Model
         return [
             'auto_timestamp' => 'boolean',
             'price_tiers' => 'array',
+            'products' => 'array',
+            'usdt_rate_idr' => 'integer',
+            'auto_convert_usdt' => 'boolean',
             'cta_links' => 'array',
             'last_staged_at' => 'immutable_datetime',
         ];
