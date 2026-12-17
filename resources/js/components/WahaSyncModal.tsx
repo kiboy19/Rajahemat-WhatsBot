@@ -163,6 +163,30 @@ export function WahaSyncModal({
         });
     };
 
+    const uncheckAll = () => {
+        if (submitting) return;
+        setSelectedKeys(new Set());
+    };
+
+    const selectableFilteredKeys = useMemo(
+        () => filteredItems.filter((i) => i.match_status !== 'existing_opted_out').map((i) => i.key),
+        [filteredItems],
+    );
+
+    const allFilteredSelected =
+        selectableFilteredKeys.length > 0 && selectableFilteredKeys.every((k) => selectedKeys.has(k));
+
+    const toggleMasterFiltered = () => {
+        if (submitting) return;
+        if (allFilteredSelected) {
+            clearAllFiltered();
+        } else {
+            selectAllFiltered();
+        }
+    };
+
+    const isFilteredView = search.trim() !== '' || statusFilter !== 'all' || sourceFilter !== 'all';
+
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
         if (selectedKeys.size === 0 || submitting) return;
@@ -287,22 +311,34 @@ export function WahaSyncModal({
                         <option value="wa-chat">Riwayat Chat (wa-chat)</option>
                     </select>
 
-                    <div className="ml-auto flex items-center gap-2">
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
                         <button
                             type="button"
-                            disabled={submitting}
+                            disabled={submitting || selectableFilteredKeys.length === 0}
                             onClick={selectAllFiltered}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-40 inline-flex items-center gap-1.5"
                         >
-                            Pilih Semua Tampil
+                            <i className="fa-regular fa-square-check text-indigo-600" aria-hidden="true" />
+                            <span>{isFilteredView ? 'Pilih Semua Tampil' : 'Centang Semua'}</span>
                         </button>
+                        {isFilteredView && (
+                            <button
+                                type="button"
+                                disabled={submitting || selectedKeys.size === 0}
+                                onClick={clearAllFiltered}
+                                className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                            >
+                                Hapus Pilihan Tampil
+                            </button>
+                        )}
                         <button
                             type="button"
-                            disabled={submitting}
-                            onClick={clearAllFiltered}
-                            className="px-2.5 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                            disabled={submitting || selectedKeys.size === 0}
+                            onClick={uncheckAll}
+                            className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 font-semibold hover:bg-rose-100 disabled:opacity-40 inline-flex items-center gap-1.5"
                         >
-                            Hapus Pilihan Tampil
+                            <i className="fa-regular fa-square" aria-hidden="true" />
+                            <span>Uncheck All ({selectedKeys.size})</span>
                         </button>
                     </div>
                 </div>
@@ -320,7 +356,19 @@ export function WahaSyncModal({
                             <table className="w-full text-left text-xs">
                                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase sticky top-0">
                                     <tr>
-                                        <th className="px-4 py-2.5 w-10">Pilih</th>
+                                        <th className="px-4 py-2.5 w-14">
+                                            <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    disabled={submitting || selectableFilteredKeys.length === 0}
+                                                    checked={allFilteredSelected}
+                                                    onChange={toggleMasterFiltered}
+                                                    title={allFilteredSelected ? 'Batal centang semua tampil' : 'Centang semua tampil'}
+                                                    className="rounded border-slate-300 text-indigo-600 disabled:opacity-40"
+                                                />
+                                                <span>Pilih</span>
+                                            </label>
+                                        </th>
                                         <th className="px-4 py-2.5">Nama &amp; Nomor</th>
                                         <th className="px-4 py-2.5">Sumber</th>
                                         <th className="px-4 py-2.5">Status di Sistem</th>
