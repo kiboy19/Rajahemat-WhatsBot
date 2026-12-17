@@ -363,4 +363,84 @@ class PromoStudioTest extends TestCase
         $this->assertDatabaseHas('media_assets', ['id' => $protected->id]);
         $this->assertDatabaseMissing('media_assets', ['id' => $orphan->id]);
     }
+
+    public function test_calculates_exact_usdt_from_idr_at_default_and_custom_rates(): void
+    {
+        $service = app(PromoStudioService::class);
+
+        $this->assertSame('≈ 1.64 USDT', $service->calculateUsdtFromIdr('Rp30.000', 18300));
+        $this->assertSame('≈ 1.54 USDT', $service->calculateUsdtFromIdr('Rp28.000', 18300));
+        $this->assertSame('≈ 1.43 USDT', $service->calculateUsdtFromIdr('Rp26.000', 18300));
+        $this->assertSame('≈ 1.37 USDT', $service->calculateUsdtFromIdr('Rp25.000', 18300));
+        $this->assertSame('≈ 2.00 USDT', $service->calculateUsdtFromIdr('Rp36.600', 18300));
+        $this->assertSame('≈ 2.00 USDT', $service->calculateUsdtFromIdr('33000', 16500));
+        $this->assertSame('', $service->calculateUsdtFromIdr('', 18300));
+    }
+
+    public function test_multi_product_promo_composes_all_blocks_and_persists_with_usdt_rate(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = $this->makeAccount();
+        $service = app(PromoStudioService::class);
+
+        $products = [
+            [
+                'title' => '✅ ChatGPT Plus 1 Bulan Private',
+                'subtitle' => '🔹 BILL PIX (Stok: 13)',
+                'price_tiers' => [
+                    ['qty' => '1-4 pcs', 'price_idr' => 'Rp30.000', 'price_usdt' => ''],
+                ],
+            ],
+            [
+                'title' => '✅ Canva Pro 1 Tahun Private',
+                'subtitle' => '🔹 Garansi Full (Stok: 25)',
+                'price_tiers' => [
+                    ['qty' => '1-4 pcs', 'price_idr' => 'Rp25.000', 'price_usdt' => ''],
+                ],
+            ],
+        ];
+
+        $caption = $service->composeCaption([
+            'title' => '🔥 PROMO BUNDLING',
+            'auto_timestamp' => false,
+            'products' => $products,
+            'auto_convert_usdt' => true,
+            'usdt_rate_idr' => 18300,
+        ]);
+
+        $this->assertStringContainsString('> *✅ ChatGPT Plus 1 Bulan Private*', $caption);
+        $this->assertStringContainsString('1-4 pcs : Rp30.000 (≈ 1.64 USDT)', $caption);
+        $this->assertStringContainsString('> *✅ Canva Pro 1 Tahun Private*', $caption);
+        $this->assertStringContainsString('1-4 pcs : Rp25.000 (≈ 1.37 USDT)', $caption);
+
+        $this->actingAs($owner)
+            ->post('/group-forwards/promo-studio/templates', [
+                'whatsapp_account_id' => $account->id,
+                'template_name' => 'Template Multi Produk',
+                'title' => '🔥 PROMO BUNDLING',
+                'auto_timestamp' => '1',
+                'products' => json_encode($products),
+                'usdt_rate_idr' => 18300,
+                'auto_convert_usdt' => '1',
+            ])
+            ->assertRedirect();
+
+        $saved = PromoTemplate::query()->where('name', 'Template Multi Produk')->first();
+        $this->assertNotNull($saved);
+        $this->assertCount(2, $saved->products);
+        $this->assertSame(18300, $saved->usdt_rate_idr);
+        $this->assertTrue($saved->auto_convert_usdt);
+        $this->assertSame('≈ 1.64 USDT', $saved->products[0]['price_tiers'][0]['price_usdt']);
+        $this->assertSame('≈ 1.37 USDT', $saved->products[1]['price_tiers'][0]['price_usdt']);
+
+        $this->actingAs($owner)
+            ->get('/group-forwards/promo-studio')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('GroupForwards/PromoStudio')
+                ->where('templates.0.usdt_rate_idr', 18300)
+                ->where('templates.0.auto_convert_usdt', true)
+                ->has('templates.0.products', 2)
+            );
+    }
 }

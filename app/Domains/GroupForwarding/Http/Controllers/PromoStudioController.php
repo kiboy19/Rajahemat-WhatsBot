@@ -54,28 +54,45 @@ class PromoStudioController extends Controller
             ->orderByDesc('updated_at')
             ->limit(50)
             ->get()
-            ->map(static fn (PromoTemplate $t): array => [
-                'id' => $t->id,
-                'whatsapp_account_id' => $t->whatsapp_account_id,
-                'name' => $t->name,
-                'title' => $t->title,
-                'auto_timestamp' => $t->auto_timestamp,
-                'product_title' => $t->product_title ?? '',
-                'product_subtitle' => $t->product_subtitle ?? '',
-                'price_tiers' => is_array($t->price_tiers) ? $t->price_tiers : [],
-                'highlights' => $t->highlights ?? '',
-                'cta_heading' => $t->cta_heading ?? '',
-                'cta_links' => is_array($t->cta_links) ? $t->cta_links : [],
-                'custom_caption' => $t->custom_caption ?? '',
-                'banner_media_asset_id' => $t->banner_media_asset_id,
-                'banner_filename' => $t->bannerMedia?->original_filename,
-                'banner_url' => $t->banner_media_asset_id !== null ? "/media/{$t->banner_media_asset_id}" : null,
-                'last_staged_phone' => $t->last_staged_phone,
-                'last_staged_chat_id' => $t->last_staged_chat_id,
-                'last_staged_provider_message_id' => $t->last_staged_provider_message_id,
-                'last_staged_at' => $t->last_staged_at?->toIso8601String(),
-                'updated_at' => $t->updated_at?->toIso8601String(),
-            ])
+            ->map(static function (PromoTemplate $t): array {
+                $products = is_array($t->products) && $t->products !== []
+                    ? $t->products
+                    : (
+                        ($t->product_title || $t->product_subtitle || (is_array($t->price_tiers) && $t->price_tiers !== []))
+                            ? [[
+                                'title' => $t->product_title ?? '',
+                                'subtitle' => $t->product_subtitle ?? '',
+                                'price_tiers' => is_array($t->price_tiers) ? $t->price_tiers : [],
+                            ]]
+                            : []
+                    );
+
+                return [
+                    'id' => $t->id,
+                    'whatsapp_account_id' => $t->whatsapp_account_id,
+                    'name' => $t->name,
+                    'title' => $t->title,
+                    'auto_timestamp' => $t->auto_timestamp,
+                    'product_title' => $t->product_title ?? '',
+                    'product_subtitle' => $t->product_subtitle ?? '',
+                    'price_tiers' => is_array($t->price_tiers) ? $t->price_tiers : [],
+                    'products' => $products,
+                    'usdt_rate_idr' => (int) ($t->usdt_rate_idr ?: PromoStudioService::DEFAULT_USDT_RATE_IDR),
+                    'auto_convert_usdt' => (bool) ($t->auto_convert_usdt ?? true),
+                    'highlights' => $t->highlights ?? '',
+                    'cta_heading' => $t->cta_heading ?? '',
+                    'cta_links' => is_array($t->cta_links) ? $t->cta_links : [],
+                    'custom_caption' => $t->custom_caption ?? '',
+                    'banner_media_asset_id' => $t->banner_media_asset_id,
+                    'banner_filename' => $t->bannerMedia?->original_filename,
+                    'banner_url' => $t->banner_media_asset_id !== null ? "/media/{$t->banner_media_asset_id}" : null,
+                    'last_staged_phone' => $t->last_staged_phone,
+                    'last_staged_chat_id' => $t->last_staged_chat_id,
+                    'last_staged_provider_message_id' => $t->last_staged_provider_message_id,
+                    'last_staged_at' => $t->last_staged_at?->toIso8601String(),
+                    'updated_at' => $t->updated_at?->toIso8601String(),
+                ];
+            })
             ->values();
 
         return Inertia::render('GroupForwards/PromoStudio', [
@@ -168,6 +185,12 @@ class PromoStudioController extends Controller
      */
     private function validatePromoInput(Request $request, bool $requireStagingPhone): array
     {
+        $products = $request->input('products');
+        if (is_string($products)) {
+            $decoded = json_decode($products, true);
+            $request->merge(['products' => is_array($decoded) ? $decoded : []]);
+        }
+
         $priceTiers = $request->input('price_tiers');
         if (is_string($priceTiers)) {
             $decoded = json_decode($priceTiers, true);
@@ -192,6 +215,15 @@ class PromoStudioController extends Controller
             'price_tiers.*.qty' => ['nullable', 'string', 'max:40'],
             'price_tiers.*.price_idr' => ['nullable', 'string', 'max:40'],
             'price_tiers.*.price_usdt' => ['nullable', 'string', 'max:40'],
+            'products' => ['sometimes', 'array', 'max:15'],
+            'products.*.title' => ['nullable', 'string', 'max:255'],
+            'products.*.subtitle' => ['nullable', 'string', 'max:255'],
+            'products.*.price_tiers' => ['sometimes', 'array', 'max:20'],
+            'products.*.price_tiers.*.qty' => ['nullable', 'string', 'max:40'],
+            'products.*.price_tiers.*.price_idr' => ['nullable', 'string', 'max:40'],
+            'products.*.price_tiers.*.price_usdt' => ['nullable', 'string', 'max:40'],
+            'usdt_rate_idr' => ['sometimes', 'integer', 'min:100', 'max:10000000'],
+            'auto_convert_usdt' => ['sometimes', 'boolean'],
             'highlights' => ['nullable', 'string', 'max:2000'],
             'cta_heading' => ['nullable', 'string', 'max:255'],
             'cta_links' => ['sometimes', 'array', 'max:6'],
