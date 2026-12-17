@@ -6,10 +6,12 @@ use App\Models\AuditLog;
 use App\Models\Campaign;
 use App\Models\MediaAsset;
 use App\Models\Message;
+use App\Models\PromoTemplate;
 use App\Models\WebhookEvent;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -54,6 +56,14 @@ class PruneRetentionCommand extends Command
             ->pluck('media_asset_id')
             ->unique()
             ->all();
+
+        if (Schema::hasTable('promo_templates')) {
+            $promoBannerIds = PromoTemplate::query()
+                ->whereNotNull('banner_media_asset_id')
+                ->pluck('banner_media_asset_id')
+                ->all();
+            $protectedMediaIds = array_values(array_unique(array_merge($protectedMediaIds, $promoBannerIds)));
+        }
 
         $webhookQuery = WebhookEvent::query()->where('received_at', '<', $webhookCutoff);
         $mediaQuery = MediaAsset::query()

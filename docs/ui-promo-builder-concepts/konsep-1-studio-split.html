@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Konsep 1: Studio Split-Screen — Promo Builder & Auto-Stage Forward Grup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    :root {
+      --bg: #F3F5FB; --card: #FFFFFF; --border: #E2E7F5; --text: #14162E;
+      --muted: #515678; --subtle: #7C82A1; --indigo: #4338CA; --indigo-dark: #3730A3;
+      --indigo-soft: #EEF2FF; --gold: #B45309; --gold-soft: #FEF3C7;
+      --emerald: #059669; --emerald-soft: #ECFDF5; --rose: #E11D48;
+      --font-display: 'Outfit', sans-serif; --font-sans: 'DM Sans', sans-serif; --font-mono: 'JetBrains Mono', monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.5; }
+    button, input, textarea, select { font-family: inherit; }
+    button { cursor: pointer; }
+
+    .ribbon {
+      background: #1E1B4B; color: #C7D2FE; padding: 9px 20px; font-size: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .ribbon strong { color: #FDE68A; }
+    .ribbon-nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ribbon-nav a {
+      color: #fff; text-decoration: none; background: rgba(255,255,255,0.12);
+      padding: 4px 10px; border-radius: 7px; font-weight: 600; font-size: 11.5px;
+    }
+    .ribbon-nav a.active, .ribbon-nav a:hover { background: var(--indigo); }
+
+    .dock-wrap { padding: 12px 20px 0; max-width: 1400px; margin: 0 auto; }
+    .dock {
+      background: #fff; border: 1px solid var(--border); border-radius: 16px;
+      padding: 10px 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      box-shadow: 0 2px 12px rgba(20,22,46,0.04);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .crown {
+      width: 36px; height: 36px; border-radius: 11px;
+      background: linear-gradient(135deg, #312E81, #4F46E5); color: #FDE68A;
+      display: grid; place-items: center; font-size: 15px;
+    }
+    .brand h1 { font-family: var(--font-display); font-size: 15px; font-weight: 800; }
+    .brand small { display: block; font-size: 11px; color: var(--subtle); margin-top: -2px; }
+
+    .container { max-width: 1400px; margin: 18px auto 40px; padding: 0 20px; }
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+    .page-head h2 { font-family: var(--font-display); font-size: 22px; font-weight: 800; }
+    .page-head p { font-size: 13px; color: var(--muted); }
+
+    .split { display: grid; grid-template-columns: 1.25fr 0.85fr; gap: 20px; align-items: start; }
+    .card {
+      background: #fff; border: 1px solid var(--border); border-radius: 20px;
+      padding: 20px; box-shadow: 0 2px 12px rgba(20,22,46,0.04);
+    }
+    .section-title {
+      font-family: var(--font-display); font-size: 14.5px; font-weight: 700;
+      display: flex; align-items: center; gap: 8px; margin-bottom: 14px;
+    }
+    .icon-badge {
+      width: 28px; height: 28px; border-radius: 8px; background: var(--indigo-soft);
+      color: var(--indigo); display: grid; place-items: center; font-size: 12px;
+    }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 5px; }
+    .input {
+      width: 100%; border: 1px solid #DCE2F2; background: #F8FAFE; border-radius: 11px;
+      padding: 9px 12px; font-size: 13px; color: var(--text); outline: none;
+    }
+    .input:focus { border-color: var(--indigo); background: #fff; box-shadow: 0 0 0 3px rgba(67,56,202,0.12); }
+
+    .upload-zone {
+      border: 2px dashed #C7D2FE; background: #F8FAFF; border-radius: 14px;
+      padding: 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .tier-row { display: grid; grid-template-columns: 1fr 1.1fr 1fr auto; gap: 8px; margin-bottom: 8px; align-items: center; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 9px 14px; border-radius: 11px; font-size: 12.5px; font-weight: 700;
+      border: 1px solid transparent; transition: all 0.15s;
+    }
+    .btn-primary { background: var(--indigo); color: #fff; box-shadow: 0 4px 12px rgba(67,56,202,0.22); }
+    .btn-primary:hover { background: var(--indigo-dark); }
+    .btn-emerald { background: var(--emerald); color: #fff; }
+    .btn-emerald:hover { background: #047857; }
+    .btn-soft { background: #fff; border-color: #DCE2F2; color: var(--text); }
+    .btn-soft:hover { background: var(--indigo-soft); border-color: #C7D2FE; }
+    .btn-danger-icon { background: #FFF1F2; color: var(--rose); border: 1px solid #FECDD3; padding: 8px 10px; border-radius: 9px; }
+
+    .staging-box {
+      background: linear-gradient(135deg, #EEF2FF, #F8FAFF); border: 1.5px solid #C7D2FE;
+      border-radius: 16px; padding: 16px; margin-top: 14px;
+    }
+    .staged-alert {
+      margin-top: 12px; background: var(--emerald-soft); border: 1px solid #A7F3D0;
+      color: #065F46; border-radius: 12px; padding: 11px 14px; font-size: 12px;
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .staged-alert.show { display: flex; }
+
+    /* Sticky Phone Mockup */
+    .phone-sticky { position: sticky; top: 18px; }
+    .phone-frame {
+      background: #111827; border-radius: 34px; padding: 12px;
+      box-shadow: 0 20px 50px rgba(20,22,46,0.18); max-width: 410px; margin: 0 auto;
+    }
+    .phone-screen {
+      border-radius: 24px; overflow: hidden; display: flex; flex-direction: column;
+      background: #0B141A; color: #E9EDEF; transition: background 0.2s, color 0.2s;
+    }
+    .phone-screen.light { background: #EFEAE2; color: #111B21; }
+    .wa-header {
+      background: #202C33; padding: 12px 14px; display: flex; align-items: center; justify-content: space-between;
+      color: #E9EDEF; font-size: 12.5px;
+    }
+    .phone-screen.light .wa-header { background: #008069; color: #fff; }
+    .wa-chat-body { padding: 14px; min-height: 490px; }
+    .wa-bubble {
+      background: #005C4B; border-radius: 12px; padding: 7px; max-width: 96%;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2); font-size: 12.5px; line-height: 1.48;
+    }
+    .phone-screen.light .wa-bubble { background: #D9FDD3; color: #111B21; }
+    .wa-banner {
+      width: 100%; height: 155px; border-radius: 9px; overflow: hidden; margin-bottom: 8px;
+      background: linear-gradient(135deg, #1E1B4B 0%, #312E81 45%, #F59E0B 140%);
+      display: flex; align-items: center; justify-content: space-between; padding: 16px; color: #fff; position: relative;
+    }
+    .wa-banner img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .wa-caption { padding: 2px 6px 4px; word-break: break-word; }
+    .wa-quote {
+      border-left: 3.5px solid #34D399; background: rgba(0,0,0,0.22);
+      border-radius: 7px; padding: 8px 10px; margin: 8px 0;
+    }
+    .phone-screen.light .wa-quote { background: rgba(0,0,0,0.06); border-left-color: #059669; }
+    .wa-mono {
+      font-family: var(--font-mono); font-size: 11px; white-space: pre; overflow-x: auto;
+      margin-top: 5px; color: #A7F3D0;
+    }
+    .phone-screen.light .wa-mono { color: #065F46; }
+    .wa-link { color: #53BDEB; text-decoration: underline; display: block; margin-top: 2px; font-size: 11.5px; }
+    .phone-screen.light .wa-link { color: #027EB5; }
+    .wa-time { text-align: right; font-size: 10px; opacity: 0.7; margin-top: 6px; }
+    .wa-fwd-note {
+      background: rgba(255,255,255,0.08); border-radius: 9px; padding: 8px 10px; margin-top: 10px;
+      font-size: 11px; color: #8696A0; display: flex; align-items: center; gap: 7px;
+    }
+    .phone-screen.light .wa-fwd-note { background: rgba(255,255,255,0.75); color: #54656F; }
+
+    .mode-switch {
+      display: inline-flex; background: #F3F5FB; border: 1px solid var(--border);
+      padding: 3px; border-radius: 10px; gap: 3px;
+    }
+    .mode-switch button {
+      border: none; background: transparent; padding: 5px 10px; border-radius: 7px;
+      font-size: 11.5px; font-weight: 700; color: var(--muted);
+    }
+    .mode-switch button.active { background: #fff; color: var(--indigo); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+    @media (max-width: 1024px) {
+      .split, .form-grid { grid-template-columns: 1fr; }
+      .phone-sticky { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ribbon">
+    <div><i class="fa-solid fa-table-columns"></i> <strong>Konsep 1 dari 5: Studio Split-Screen</strong> — Form Builder Terstruktur di Kiri + Live WhatsApp Phone Mockup Sticky di Kanan</div>
+    <div class="ribbon-nav">
+      <a href="index.html"><i class="fa-solid fa-grid-2"></i> Galeri 5 Konsep</a>
+      <a href="konsep-1-studio-split.html" class="active">1. Split Studio</a>
+      <a href="konsep-2-command-3col.html">2. 3-Kolom</a>
+      <a href="konsep-3-guided-stepper.html">3. Guided Stepper</a>
+      <a href="konsep-4-live-canvas.html">4. Live Canvas</a>
+      <a href="konsep-5-bento-allinone.html">5. Bento All-in-One</a>
+    </div>
+  </div>
+
+  <div class="dock-wrap">
+    <header class="dock">
+      <div class="brand">
+        <div class="crown"><i class="fa-solid fa-crown"></i></div>
+        <div>
+          <h1>Rajahemat WhatsBOT</h1>
+          <small>Forward Grup · Buat Pesan Promo &amp; Auto-Stage</small>
+        </div>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <button class="btn btn-soft" onclick="loadSample('booster')"><i class="fa-regular fa-folder-open"></i> Muat Template: Booster IG</button>
+        <button class="btn btn-soft" onclick="loadSample('chatgpt')"><i class="fa-solid fa-bolt" style="color:#F59E0B;"></i> Template: ChatGPT Plus</button>
+      </div>
+    </header>
+  </div>
+
+  <main class="container">
+    <div class="page-head">
+      <div>
+        <h2>Buat Pesan Promo &amp; Kirim Master ke Nomor Pribadi</h2>
+        <p>Desain pesan promo berbanner + tabel harga rapi, kirim 1x ke nomor pribadi sebagai pesan master, lalu langsung jadwalkan forward ke grup tujuan.</p>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-soft" onclick="alert('Template disimpan ke daftar template promo!')"><i class="fa-regular fa-bookmark"></i> Simpan Template</button>
+      </div>
+    </div>
+
+    <div class="split">
+      <!-- LEFT: STRUCTURED PROMO BUILDER -->
+      <div style="display:flex; flex-direction:column; gap:16px;">
+        <section class="card">
+          <div class="section-title"><span class="icon-badge"><i class="fa-regular fa-image"></i></span> 1. Banner &amp; Header Promo</div>
+          <div class="upload-zone" style="margin-bottom:14px;">
+            <div style="display:flex; align-items:center; gap:11px;">
+              <span class="icon-badge" style="width:40px; height:40px; font-size:16px;"><i class="fa-solid fa-cloud-arrow-up"></i></span>
+              <div>
+                <div style="font-size:13px; font-weight:700;" id="bannerFileName">banner-rajahemat-ai.jpg (Poster Siap)</div>
+                <div style="font-size:11.5px; color:var(--subtle);">Upload gambar JPEG/PNG/WebP maks 5 MB (opsional)</div>
+              </div>
+            </div>
+            <label class="btn btn-soft" style="cursor:pointer;">
+              <i class="fa-solid fa-upload"></i> Pilih Gambar
+              <input type="file" accept="image/*" style="display:none;" onchange="handleBannerUpload(event)" />
+            </label>
+          </div>
+
+          <div class="form-grid">
+            <div class="field">
+              <label>Judul Utama Promo</label>
+              <input id="fTitle" class="input" value="🔥 PROMO SPESIAL — OFFICIAL RAJAHEMAT" oninput="renderPreview()" />
+            </div>
+            <div class="field">
+              <label>Stempel Waktu Otomatis</label>
+              <label style="display:flex; align-items:center; gap:8px; padding:9px 12px; border:1px solid #DCE2F2; border-radius:11px; background:#F8FAFE; font-weight:500;">
+                <input id="fAutoTime" type="checkbox" checked onchange="renderPreview()" />
+                Sertakan <em>"Diperbarui: 17 Dec 2026, 11:17 WIB"</em>
+              </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+            <div class="section-title" style="margin:0;"><span class="icon-badge"><i class="fa-solid fa-tags"></i></span> 2. Blok Produk &amp; Tabel Harga (Format Kutipan + Monospace)</div>
+            <button class="btn btn-soft" style="padding:5px 10px; font-size:11.5px;" onclick="addTierRow()"><i class="fa-solid fa-plus"></i> Tambah Baris Harga</button>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label>Nama Produk</label>
+              <input id="fProduct" class="input" value="✅ ChatGPT Plus 1 Bulan Private" oninput="renderPreview()" />
+            </div>
+            <div class="field">
+              <label>Sub-Info &amp; Stok Live</label>
+              <input id="fSub" class="input" value="🔹 BILL PIX - Garansi 1 Hari (Stok: 13)" oninput="renderPreview()" />
+            </div>
+          </div>
+          <div style="font-size:11.5px; font-weight:700; color:var(--subtle); margin-bottom:6px;">Tier Harga (Otomatis diratakan sejajar):</div>
+          <div id="tierList"></div>
+        </section>
+
+        <section class="card">
+          <div class="section-title"><span class="icon-badge"><i class="fa-solid fa-link"></i></span> 3. Highlight Keunggulan &amp; Tautan CTA</div>
+          <div class="field">
+            <label>Poin Keunggulan (1 per baris)</label>
+            <textarea id="fHighlights" rows="3" class="input" oninput="renderPreview()">⚡ *Kirim Otomatis 24/7* — Tanpa antre admin, akun langsung masuk setelah bayar.
+💳 *Bayar Bebas &amp; Mudah* — QRIS, Saldo, atau Crypto USDT (Binance Pay · 0% Fee).</textarea>
+          </div>
+          <div class="form-grid">
+            <div class="field">
+              <label>Tautan 1 (Bot Telegram)</label>
+              <input id="fLink1" class="input" value="https://t.me/OfficialRajahematBot" oninput="renderPreview()" />
+            </div>
+            <div class="field">
+              <label>Tautan 2 (Website Store)</label>
+              <input id="fLink2" class="input" value="https://rajahemat.id" oninput="renderPreview()" />
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="section-title"><span class="icon-badge" style="background:var(--emerald-soft); color:var(--emerald);"><i class="fa-brands fa-whatsapp"></i></span> 4. Kirim Pesan Master ke Nomor Pribadi (Auto-Stage)</div>
+          <div class="staging-box">
+            <div class="form-grid">
+              <div class="field" style="margin:0;">
+                <label>Nomor WA Pengirim (WAHA)</label>
+                <select class="input" style="background:#fff;">
+                  <option>RajahematPromo02 (Working · Siap)</option>
+                  <option>RajahematUtama (Working · Siap)</option>
+                </select>
+              </div>
+              <div class="field" style="margin:0;">
+                <label>Nomor Pribadi Penerima Pesan Master</label>
+                <input id="fStagePhone" class="input" style="background:#fff; font-family:var(--font-mono);" value="6282112488834" />
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:14px; flex-wrap:wrap;">
+              <label style="font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px;">
+                <input type="checkbox" checked /> Simpan sebagai nomor pribadi default
+              </label>
+              <button class="btn btn-primary" onclick="simulateStageSend()">
+                <i class="fa-solid fa-paper-plane"></i> Kirim Pesan Master &amp; Kunci Sumber Forward
+              </button>
+            </div>
+            <div id="stagedAlert" class="staged-alert">
+              <div>
+                <strong><i class="fa-solid fa-circle-check"></i> Pesan Master Terkirim ke +6282112488834!</strong>
+                <div style="font-family:var(--font-mono); font-size:11px; margin-top:2px;">WAHA Message ID: true_6282112488834@c.us_3EB0A9F42C81</div>
+              </div>
+              <button class="btn btn-emerald" onclick="alert('Lanjut ke Langkah 2: Pilih Grup & Jadwal Forward (+1 Jam / 24 Jam)!')">
+                Lanjut Pilih Grup <i class="fa-solid fa-arrow-right"></i>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- RIGHT: STICKY LIVE WHATSAPP PREVIEW -->
+      <aside class="phone-sticky">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; max-width:410px; margin-inline:auto;">
+          <span style="font-size:12px; font-weight:700; color:var(--muted);"><i class="fa-solid fa-mobile-screen"></i> Live Preview WhatsApp</span>
+          <div class="mode-switch">
+            <button id="btnDark" class="active" onclick="setWaTheme('dark')"><i class="fa-solid fa-moon"></i> Gelap</button>
+            <button id="btnLight" onclick="setWaTheme('light')"><i class="fa-solid fa-sun"></i> Terang</button>
+          </div>
+        </div>
+
+        <div class="phone-frame">
+          <div id="waScreen" class="phone-screen">
+            <div class="wa-header">
+              <div style="display:flex; align-items:center; gap:9px;">
+                <i class="fa-solid fa-arrow-left"></i>
+                <div style="width:30px; height:30px; border-radius:50%; background:#4338CA; display:grid; place-items:center; font-weight:800; font-size:11px; color:#FDE68A;">RH</div>
+                <div>
+                  <div style="font-weight:700; font-size:12.5px;">Nomor Pribadi Anda</div>
+                  <div style="font-size:10px; opacity:0.75;">+62 821-1248-8834 · Staging</div>
+                </div>
+              </div>
+              <i class="fa-solid fa-ellipsis-vertical"></i>
+            </div>
+
+            <div class="wa-chat-body">
+              <div class="wa-bubble">
+                <div class="wa-banner" id="waBannerBox">
+                  <div style="z-index:2; max-width:65%;">
+                    <span style="background:#F59E0B; color:#1E1B4B; font-size:9px; font-weight:800; padding:2px 7px; border-radius:99px;">INSTANT DIGITAL STORE</span>
+                    <div style="font-family:var(--font-display); font-weight:800; font-size:15px; line-height:1.15; margin-top:6px;">SMARTER WITH AI.<br/>BETTER WITH <span style="color:#FDE68A;">RAJAHEMAT.</span></div>
+                    <div style="font-size:9.5px; opacity:0.85; margin-top:4px;">QRIS &amp; USDT · Ready 24/7</div>
+                  </div>
+                  <div style="z-index:2; width:64px; height:64px; border-radius:18px; background:rgba(255,255,255,0.16); display:grid; place-items:center; font-size:28px; color:#FDE68A;">
+                    <i class="fa-solid fa-robot"></i>
+                  </div>
+                </div>
+
+                <div class="wa-caption">
+                  <div id="pTitle" style="font-weight:700;"></div>
+                  <div id="pTime" style="font-style:italic; font-size:11.5px; opacity:0.85; margin-bottom:6px;"></div>
+
+                  <div class="wa-quote">
+                    <div id="pProduct" style="font-weight:700;"></div>
+                    <div id="pSub" style="font-size:11.5px; margin-top:2px;"></div>
+                    <div id="pTiers" class="wa-mono"></div>
+                  </div>
+
+                  <div id="pHighlights" style="white-space:pre-line; font-size:12px; margin-top:8px;"></div>
+
+                  <div style="margin-top:9px; font-size:12px;">
+                    <strong>👇 Amankan stok Anda sekarang:</strong>
+                    <div style="margin-top:4px;">⚡ <strong>Order di Bot Telegram:</strong><span id="pLink1" class="wa-link"></span></div>
+                    <div style="margin-top:4px;">🌐 <strong>Buka Website Store:</strong><span id="pLink2" class="wa-link"></span></div>
+                  </div>
+                  <div class="wa-time">11:17 <i class="fa-solid fa-check-double" style="color:#53BDEB;"></i></div>
+                </div>
+              </div>
+
+              <div class="wa-fwd-note">
+                <i class="fa-solid fa-share" style="color:#34D399;"></i>
+                <span>Setelah terkirim ke nomor pribadi, pesan ini akan di-<strong>forward utuh</strong> (banner + format rapi) ke seluruh grup sesuai jadwal.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <script>
+    let tiers = [
+      { qty: '1-4 pcs', idr: 'Rp30.000', usdt: '≈ 1.64 USDT' },
+      { qty: '5-9 pcs', idr: 'Rp28.000', usdt: '≈ 1.54 USDT' },
+      { qty: '10-14 pcs', idr: 'Rp26.000', usdt: '≈ 1.43 USDT' },
+      { qty: '15+ pcs', idr: 'Rp25.000', usdt: '≈ 1.37 USDT' },
+    ];
+
+    function renderTiers() {
+      const box = document.getElementById('tierList');
+      box.innerHTML = tiers.map((t, i) => `
+        <div class="tier-row">
+          <input class="input" value="${t.qty}" placeholder="1-4 pcs" oninput="tiers[${i}].qty=this.value;renderPreview()" />
+          <input class="input" value="${t.idr}" placeholder="Rp30.000" oninput="tiers[${i}].idr=this.value;renderPreview()" />
+          <input class="input" value="${t.usdt}" placeholder="≈ 1.64 USDT" oninput="tiers[${i}].usdt=this.value;renderPreview()" />
+          <button class="btn-danger-icon" onclick="tiers.splice(${i},1);renderTiers();renderPreview()"><i class="fa-solid fa-trash"></i></button>
+        </div>
+      `).join('');
+    }
+
+    function addTierRow() {
+      tiers.push({ qty: '20+ pcs', idr: 'Rp24.000', usdt: '≈ 1.32 USDT' });
+      renderTiers(); renderPreview();
+    }
+
+    function renderPreview() {
+      document.getElementById('pTitle').textContent = document.getElementById('fTitle').value;
+      document.getElementById('pTime').textContent = document.getElementById('fAutoTime').checked ? 'Diperbarui: 17 Dec 2026, 11:17 WIB' : '';
+      document.getElementById('pProduct').textContent = document.getElementById('fProduct').value;
+      document.getElementById('pSub').textContent = document.getElementById('fSub').value;
+
+      const maxQty = Math.max(...tiers.map(t => t.qty.length), 6);
+      document.getElementById('pTiers').textContent = tiers.map(t =>
+        `${t.qty.padEnd(maxQty + 1, ' ')}: ${t.idr}${t.usdt ? ' (' + t.usdt + ')' : ''}`
+      ).join('\n');
+
+      const hl = document.getElementById('fHighlights').value
+        .replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
+      document.getElementById('pHighlights').innerHTML = hl;
+      document.getElementById('pLink1').textContent = document.getElementById('fLink1').value;
+      document.getElementById('pLink2').textContent = document.getElementById('fLink2').value;
+    }
+
+    function setWaTheme(mode) {
+      const scr = document.getElementById('waScreen');
+      scr.classList.toggle('light', mode === 'light');
+      document.getElementById('btnDark').classList.toggle('active', mode === 'dark');
+      document.getElementById('btnLight').classList.toggle('active', mode === 'light');
+    }
+
+    function handleBannerUpload(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      document.getElementById('bannerFileName').textContent = file.name;
+      const url = URL.createObjectURL(file);
+      document.getElementById('waBannerBox').innerHTML = `<img src="${url}" alt="Banner Promo" />`;
+    }
+
+    function simulateStageSend() {
+      document.getElementById('stagedAlert').classList.add('show');
+    }
+
+    function loadSample(type) {
+      if (type === 'booster') {
+        document.getElementById('fTitle').value = '🚀 PROMO BOOSTER SOSMED — OFFICIAL RAJAHEMAT';
+        document.getElementById('fProduct').value = '✅ Instagram Followers HQ Bergaransi';
+        document.getElementById('fSub').value = '🔹 Refill 30 Hari · Tanpa Password (Ready)';
+        tiers = [
+          { qty: '1.000 flw', idr: 'Rp25.000', usdt: '' },
+          { qty: '5.000 flw', idr: 'Rp115.000', usdt: '' },
+          { qty: '10.000 flw', idr: 'Rp210.000', usdt: '' },
+        ];
+      } else {
+        document.getElementById('fTitle').value = '🔥 PROMO SPESIAL — OFFICIAL RAJAHEMAT';
+        document.getElementById('fProduct').value = '✅ ChatGPT Plus 1 Bulan Private';
+        document.getElementById('fSub').value = '🔹 BILL PIX - Garansi 1 Hari (Stok: 13)';
+        tiers = [
+          { qty: '1-4 pcs', idr: 'Rp30.000', usdt: '≈ 1.64 USDT' },
+          { qty: '5-9 pcs', idr: 'Rp28.000', usdt: '≈ 1.54 USDT' },
+          { qty: '10-14 pcs', idr: 'Rp26.000', usdt: '≈ 1.43 USDT' },
+          { qty: '15+ pcs', idr: 'Rp25.000', usdt: '≈ 1.37 USDT' },
+        ];
+      }
+      renderTiers(); renderPreview();
+    }
+
+    renderTiers();
+    renderPreview();
+  </script>
+</body>
+</html>

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Konsep 5: Compact Bento All-in-One — Promo Builder & Forward Grup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    :root {
+      --bg: #F3F5FB; --card: #FFFFFF; --border: #E2E7F5; --text: #14162E;
+      --muted: #515678; --subtle: #7C82A1; --indigo: #4338CA; --indigo-soft: #EEF2FF;
+      --gold: #B45309; --gold-soft: #FEF3C7; --emerald: #059669; --emerald-soft: #ECFDF5;
+      --font-display: 'Outfit', sans-serif; --font-sans: 'DM Sans', sans-serif; --font-mono: 'JetBrains Mono', monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font-sans); background: var(--bg); color: var(--text); line-height: 1.5; }
+    button, input, textarea, select { font-family: inherit; }
+    button { cursor: pointer; }
+
+    .ribbon {
+      background: #1E1B4B; color: #C7D2FE; padding: 9px 20px; font-size: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .ribbon strong { color: #FDE68A; }
+    .ribbon-nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ribbon-nav a { color: #fff; text-decoration: none; background: rgba(255,255,255,0.12); padding: 4px 10px; border-radius: 7px; font-weight: 600; font-size: 11.5px; }
+    .ribbon-nav a.active, .ribbon-nav a:hover { background: var(--indigo); }
+
+    .container { max-width: 1420px; margin: 18px auto 40px; padding: 0 20px; }
+
+    /* Top Quick Staging Strip */
+    .hero-strip {
+      background: linear-gradient(135deg, #27236B, #4338CA 65%, #4F46E5);
+      color: #fff; border-radius: 22px; padding: 18px 22px; margin-bottom: 16px;
+      display: grid; grid-template-columns: 1.1fr 1fr 1fr auto; gap: 14px; align-items: end;
+      box-shadow: 0 10px 26px rgba(67,56,202,0.22);
+    }
+    .hero-strip label { display: block; font-size: 11px; color: #C7D2FE; font-weight: 700; margin-bottom: 4px; }
+    .hero-input {
+      width: 100%; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.25);
+      color: #fff; border-radius: 11px; padding: 9px 12px; font-size: 12.5px; outline: none;
+    }
+    .hero-input option { color: #14162E; }
+
+    /* Asymmetric Bento Grid */
+    .bento { display: grid; grid-template-columns: 1.35fr 0.95fr 0.9fr; gap: 16px; margin-bottom: 16px; }
+    .card {
+      background: #fff; border: 1px solid var(--border); border-radius: 20px; padding: 18px;
+      box-shadow: 0 2px 12px rgba(20,22,46,0.04); display: flex; flex-direction: column; gap: 12px;
+    }
+    .card-h { font-family: var(--font-display); font-size: 14.5px; font-weight: 800; display: flex; align-items: center; justify-content: space-between; }
+
+    .input { width: 100%; border: 1px solid #DCE2F2; background: #F8FAFE; border-radius: 11px; padding: 8px 11px; font-size: 12.5px; outline: none; }
+    .input:focus { border-color: var(--indigo); background: #fff; }
+    .lbl { display: block; font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+    .preset-tag {
+      display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 99px;
+      border: 1.5px solid var(--border); background: #fff; font-size: 11.5px; font-weight: 700; color: var(--muted);
+    }
+    .preset-tag.active { background: var(--indigo-soft); border-color: var(--indigo); color: var(--indigo); }
+
+    .sched-opt {
+      border: 1.5px solid var(--border); border-radius: 13px; padding: 10px 12px; text-align: left; background: #fff;
+      width: 100%;
+    }
+    .sched-opt.active { border-color: var(--indigo); background: var(--indigo-soft); }
+
+    .wa-box { background: #0B141A; color: #E9EDEF; border-radius: 16px; padding: 10px; font-size: 11.5px; }
+    .wa-bbl { background: #005C4B; border-radius: 11px; padding: 7px; }
+    .wa-q { border-left: 3px solid #34D399; background: rgba(0,0,0,0.22); border-radius: 6px; padding: 6px 8px; margin: 6px 0; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 9px 14px; border-radius: 11px; font-size: 12.5px; font-weight: 700; border: 1px solid transparent; }
+    .btn-gold { background: #FDE68A; color: #1E1B4B; }
+    .btn-primary { background: var(--indigo); color: #fff; }
+    .btn-emerald { background: var(--emerald); color: #fff; }
+    .btn-soft { background: #fff; border-color: #DCE2F2; color: var(--text); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th { text-align: left; padding: 9px 12px; color: var(--subtle); border-bottom: 1px solid var(--border); font-weight: 700; }
+    td { padding: 10px 12px; border-bottom: 1px solid #F1F4FB; }
+
+    @media (max-width: 1140px) {
+      .hero-strip, .bento { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ribbon">
+    <div><i class="fa-solid fa-table-cells"></i> <strong>Konsep 5 dari 5: Compact Bento All-in-One</strong> — Semua dalam 1 Layar (Promo Builder + Staging Pribadi + Grup + Jadwal +1 Jam + Riwayat Master)</div>
+    <div class="ribbon-nav">
+      <a href="index.html">Galeri 5 Konsep</a>
+      <a href="konsep-1-studio-split.html">1. Split Studio</a>
+      <a href="konsep-2-command-3col.html">2. 3-Kolom</a>
+      <a href="konsep-3-guided-stepper.html">3. Guided Stepper</a>
+      <a href="konsep-4-live-canvas.html">4. Live Canvas</a>
+      <a href="konsep-5-bento-allinone.html" class="active">5. Bento All-in-One</a>
+    </div>
+  </div>
+
+  <main class="container">
+    <!-- TOP QUICK STAGING BAR -->
+    <section class="hero-strip">
+      <div>
+        <div style="font-size:11px; color:#FDE68A; font-weight:700;"><i class="fa-solid fa-crown"></i> ONE-SCREEN PROMO FORWARDER</div>
+        <div style="font-family:var(--font-display); font-size:19px; font-weight:800;">Buat Promo, Stage &amp; Jadwalkan Sekaligus</div>
+      </div>
+      <div>
+        <label>Nomor WA Pengirim</label>
+        <select class="hero-input"><option>RajahematPromo02 (Working)</option><option>RajahematUtama (Working)</option></select>
+      </div>
+      <div>
+        <label>Nomor Pribadi Staging (Auto-Simpan)</label>
+        <input class="hero-input" value="6282112488834" style="font-family:var(--font-mono);" />
+      </div>
+      <button class="btn btn-gold" onclick="runOneClick()">
+        <i class="fa-solid fa-rocket"></i> Kirim Master &amp; Jadwalkan
+      </button>
+    </section>
+
+    <!-- MAIN BENTO GRID -->
+    <div class="bento">
+      <!-- BENTO 1: PROMO EDITOR -->
+      <section class="card">
+        <div class="card-h">
+          <span><i class="fa-solid fa-pen-to-square" style="color:var(--indigo); margin-right:6px;"></i> 1. Desain Pesan Promo</span>
+          <label class="btn btn-soft" style="padding:5px 10px; font-size:11px; cursor:pointer;">
+            <i class="fa-regular fa-image"></i> Upload Banner
+            <input type="file" accept="image/*" style="display:none;" onchange="setBentoImg(event)" />
+          </label>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div><label class="lbl">Judul Promo</label><input id="bTitle" class="input" value="🔥 PROMO SPESIAL — OFFICIAL RAJAHEMAT" oninput="syncBento()" /></div>
+          <div><label class="lbl">Stok &amp; Garansi</label><input id="bSub" class="input" value="🔹 BILL PIX - Garansi 1 Hari (Stok: 13)" oninput="syncBento()" /></div>
+        </div>
+        <div><label class="lbl">Nama Produk</label><input id="bProd" class="input" value="✅ ChatGPT Plus 1 Bulan Private" oninput="syncBento()" /></div>
+        <div>
+          <label class="lbl">Tabel Harga (Monospace)</label>
+          <textarea id="bTiers" rows="4" class="input" style="font-family:var(--font-mono); font-size:11.5px;" oninput="syncBento()">1-4 pcs   : Rp30.000 (≈ 1.64 USDT)
+5-9 pcs   : Rp28.000 (≈ 1.54 USDT)
+10-14 pcs : Rp26.000 (≈ 1.43 USDT)
+15+ pcs   : Rp25.000 (≈ 1.37 USDT)</textarea>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div><label class="lbl">Link Bot Telegram</label><input id="bL1" class="input" value="https://t.me/OfficialRajahematBot" oninput="syncBento()" /></div>
+          <div><label class="lbl">Link Store Web</label><input id="bL2" class="input" value="https://rajahemat.id" oninput="syncBento()" /></div>
+        </div>
+      </section>
+
+      <!-- BENTO 2: LIVE WA PREVIEW -->
+      <section class="card">
+        <div class="card-h">
+          <span><i class="fa-brands fa-whatsapp" style="color:var(--emerald); margin-right:6px;"></i> 2. Live Preview</span>
+          <span style="font-size:11px; color:var(--emerald); font-weight:700;">Auto WIB</span>
+        </div>
+        <div class="wa-box" style="flex:1;">
+          <div class="wa-bbl">
+            <div id="bImg" style="height:115px; border-radius:8px; background:linear-gradient(135deg,#1E1B4B,#4338CA 60%,#F59E0B 145%); padding:10px; display:flex; align-items:center; justify-content:space-between; margin-bottom:7px;">
+              <div style="font-family:var(--font-display); font-weight:800; font-size:13px; line-height:1.15;">SMARTER WITH AI.<br/>BETTER WITH <span style="color:#FDE68A;">RAJAHEMAT.</span></div>
+              <i class="fa-solid fa-robot" style="font-size:24px; color:#FDE68A;"></i>
+            </div>
+            <div id="bpTitle" style="font-weight:700;"></div>
+            <div style="font-style:italic; font-size:10.5px; opacity:0.8;">Diperbarui: 17 Dec 2026, 11:17 WIB</div>
+            <div class="wa-q">
+              <div id="bpProd" style="font-weight:700;"></div>
+              <div id="bpSub" style="font-size:11px;"></div>
+              <pre id="bpTiers" style="font-family:var(--font-mono); font-size:10px; color:#A7F3D0; margin-top:4px; white-space:pre-wrap;"></pre>
+            </div>
+            <div style="font-size:11px;">
+              ⚡ Bot: <span id="bpL1" style="color:#53BDEB; text-decoration:underline;"></span><br/>
+              🌐 Web: <span id="bpL2" style="color:#53BDEB; text-decoration:underline;"></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- BENTO 3: TARGET GRUP & JADWAL CEPAT -->
+      <section class="card">
+        <div class="card-h"><span><i class="fa-solid fa-sliders" style="color:var(--gold); margin-right:6px;"></i> 3. Grup &amp; Jadwal 24 Jam</span></div>
+        <div>
+          <label class="lbl">Pilih Preset Grup Tujuan (13 terpilih)</label>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button class="preset-tag active" onclick="this.classList.toggle('active')">#promo-utama (13)</button>
+            <button class="preset-tag" onclick="this.classList.toggle('active')">#reseller (8)</button>
+            <button class="preset-tag" onclick="this.classList.toggle('active')">#jual-beli (12)</button>
+          </div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:7px;">
+          <label class="lbl" style="margin:0;">Mode Jadwal Forward</label>
+          <button class="sched-opt" onclick="pickSched(this)">
+            <strong style="font-size:12.5px;"><i class="fa-solid fa-bolt" style="color:var(--emerald);"></i> Kirim Sekarang</strong>
+            <div style="font-size:11px; color:var(--subtle);">Langsung forward ke grup terpilih</div>
+          </button>
+          <button class="sched-opt active" onclick="pickSched(this)">
+            <strong style="font-size:12.5px; color:var(--indigo);"><i class="fa-solid fa-plus-circle"></i> Tiap +1 Jam (6 Slot)</strong>
+            <div style="font-size:11px; color:var(--muted);">12:00, 13:00, 14:00, 15:00, 16:00, 17:00 WIB</div>
+          </button>
+          <button class="sched-opt" onclick="pickSched(this)">
+            <strong style="font-size:12.5px;"><i class="fa-solid fa-repeat" style="color:var(--gold);"></i> Berulang 24 Jam Penuh</strong>
+            <div style="font-size:11px; color:var(--subtle);">Tiap 1 jam (00:00–23:00) · Tanpa batas harian</div>
+          </button>
+        </div>
+        <div id="bentoDone" style="display:none; background:var(--emerald-soft); border:1px solid #A7F3D0; color:#065F46; border-radius:12px; padding:10px; font-size:11.5px;">
+          <strong><i class="fa-solid fa-circle-check"></i> Sukses!</strong> Master terkirim ke +6282112488834 &amp; 6 jadwal forward aktif.
+        </div>
+      </section>
+    </div>
+
+    <!-- BOTTOM BENTO: RIWAYAT PESAN MASTER -->
+    <section class="card">
+      <div class="card-h">
+        <span><i class="fa-solid fa-clock-rotate-left" style="color:var(--indigo); margin-right:6px;"></i> Riwayat Pesan Master Tersimpan (Siap Forward Ulang 1-Klik)</span>
+        <span style="font-size:11.5px; color:var(--subtle);">Terkirim ke Nomor Pribadi</span>
+      </div>
+      <table>
+        <thead>
+          <tr><th>Pesan Master</th><th>Terkirim Ke</th><th>Waktu (WIB)</th><th style="text-align:right;">Aksi</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Promo ChatGPT Plus PIX (Stok: 13)</strong> <span style="font-size:11px; color:var(--indigo);">[Banner]</span></td>
+            <td style="font-family:var(--font-mono);">+6282112488834</td>
+            <td>17 Des, 10:19</td>
+            <td style="text-align:right;"><button class="btn btn-soft" style="padding:5px 10px; font-size:11.5px;" onclick="alert('Pesan master ini dimuat ulang untuk di-forward!')"><i class="fa-solid fa-share-from-square"></i> Forward Lagi</button></td>
+          </tr>
+          <tr>
+            <td><strong>Pricelist Booster Followers IG Desember</strong> <span style="font-size:11px; color:var(--indigo);">[Banner]</span></td>
+            <td style="font-family:var(--font-mono);">+6282112488834</td>
+            <td>16 Des, 19:00</td>
+            <td style="text-align:right;"><button class="btn btn-soft" style="padding:5px 10px; font-size:11.5px;" onclick="alert('Pesan master ini dimuat ulang untuk di-forward!')"><i class="fa-solid fa-share-from-square"></i> Forward Lagi</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    function syncBento() {
+      document.getElementById('bpTitle').textContent = document.getElementById('bTitle').value;
+      document.getElementById('bpProd').textContent = document.getElementById('bProd').value;
+      document.getElementById('bpSub').textContent = document.getElementById('bSub').value;
+      document.getElementById('bpTiers').textContent = document.getElementById('bTiers').value;
+      document.getElementById('bpL1').textContent = document.getElementById('bL1').value;
+      document.getElementById('bpL2').textContent = document.getElementById('bL2').value;
+    }
+    function pickSched(btn) {
+      document.querySelectorAll('.sched-opt').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+    function setBentoImg(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const box = document.getElementById('bImg');
+      box.style.padding = '0';
+      box.innerHTML = `<img src="${URL.createObjectURL(f)}" style="width:100%;height:100%;object-fit:cover;border-radius:8px;" />`;
+    }
+    function runOneClick() {
+      document.getElementById('bentoDone').style.display = 'block';
+    }
+    syncBento();
+  </script>
+</body>
+</html>

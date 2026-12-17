@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Konsep 2: 3-Kolom Command Workspace — Promo Builder & Auto-Stage</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    :root {
+      --bg: #F3F5FB; --card: #FFFFFF; --border: #E2E7F5; --text: #14162E;
+      --muted: #515678; --subtle: #7C82A1; --indigo: #4338CA; --indigo-soft: #EEF2FF;
+      --gold: #B45309; --gold-soft: #FEF3C7; --emerald: #059669; --emerald-soft: #ECFDF5;
+      --font-display: 'Outfit', sans-serif; --font-sans: 'DM Sans', sans-serif; --font-mono: 'JetBrains Mono', monospace;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: var(--font-sans); background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+    button, input, textarea, select { font-family: inherit; }
+    button { cursor: pointer; }
+
+    .ribbon {
+      background: #1E1B4B; color: #C7D2FE; padding: 8px 18px; font-size: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; shrink: 0;
+    }
+    .ribbon strong { color: #FDE68A; }
+    .ribbon-nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    .ribbon-nav a { color: #fff; text-decoration: none; background: rgba(255,255,255,0.12); padding: 4px 10px; border-radius: 7px; font-weight: 600; font-size: 11.5px; }
+    .ribbon-nav a.active, .ribbon-nav a:hover { background: var(--indigo); }
+
+    .topbar {
+      background: #fff; border-bottom: 1px solid var(--border); padding: 10px 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .crown { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg,#312E81,#4F46E5); color: #FDE68A; display: grid; place-items: center; }
+
+    /* 3-Column Studio Shell */
+    .studio { flex: 1; min-height: 0; display: grid; grid-template-columns: 270px 1fr 370px; }
+    .col-left { background: #fff; border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+    .col-mid { overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+    .col-right { background: #FAFBFD; border-left: 1px solid var(--border); overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+
+    .col-head { padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+    .col-head h2 { font-family: var(--font-display); font-size: 14px; font-weight: 700; }
+
+    .tpl-list { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .tpl-item {
+      border: 1.5px solid var(--border); border-radius: 14px; padding: 12px; background: #fff;
+      text-align: left; transition: all 0.15s;
+    }
+    .tpl-item:hover { border-color: #C7D2FE; background: #FAFBFD; }
+    .tpl-item.active { border-color: var(--indigo); background: var(--indigo-soft); }
+    .tpl-name { font-weight: 700; font-size: 13px; color: var(--text); }
+    .tpl-meta { font-size: 11px; color: var(--subtle); margin-top: 3px; display: flex; justify-content: space-between; }
+
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+    .card-h { font-family: var(--font-display); font-size: 13.5px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; }
+
+    .input {
+      width: 100%; border: 1px solid #DCE2F2; background: #F8FAFE; border-radius: 10px;
+      padding: 8px 11px; font-size: 12.5px; color: var(--text); outline: none;
+    }
+    .input:focus { border-color: var(--indigo); background: #fff; }
+
+    .toolbar { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    .tool-btn {
+      border: 1px solid var(--border); background: #fff; padding: 4px 9px; border-radius: 7px;
+      font-size: 11.5px; font-weight: 700; color: var(--muted);
+    }
+    .tool-btn:hover { background: var(--indigo-soft); color: var(--indigo); border-color: #C7D2FE; }
+
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 8px 14px; border-radius: 10px; font-size: 12px; font-weight: 700; border: 1px solid transparent; }
+    .btn-primary { background: var(--indigo); color: #fff; }
+    .btn-primary:hover { background: #3730A3; }
+    .btn-emerald { background: var(--emerald); color: #fff; }
+    .btn-soft { background: #fff; border-color: #DCE2F2; color: var(--text); }
+
+    .pill-tabs { display: inline-flex; background: #F3F5FB; padding: 3px; border-radius: 10px; border: 1px solid var(--border); }
+    .pill-tabs button { border: none; background: transparent; padding: 5px 11px; border-radius: 7px; font-size: 11.5px; font-weight: 700; color: var(--muted); }
+    .pill-tabs button.active { background: #fff; color: var(--indigo); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+    .wa-card {
+      background: #0B141A; color: #E9EDEF; border-radius: 18px; padding: 12px;
+      border: 1px solid #1F2C34;
+    }
+    .wa-bbl { background: #005C4B; border-radius: 12px; padding: 7px; font-size: 12px; line-height: 1.45; }
+    .wa-img {
+      height: 125px; border-radius: 8px; background: linear-gradient(135deg,#1E1B4B,#4338CA 60%,#F59E0B 145%);
+      display: flex; align-items: center; justify-content: space-between; padding: 12px; margin-bottom: 7px;
+    }
+    .wa-quote { border-left: 3px solid #34D399; background: rgba(0,0,0,0.22); border-radius: 6px; padding: 7px 9px; margin: 7px 0; }
+    .wa-mono { font-family: var(--font-mono); font-size: 10.5px; color: #A7F3D0; white-space: pre-wrap; margin-top: 4px; }
+
+    .chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 99px; font-size: 11px; font-weight: 700; background: var(--indigo-soft); color: var(--indigo); }
+    .toast { display: none; background: var(--emerald-soft); border: 1px solid #A7F3D0; color: #065F46; border-radius: 12px; padding: 10px 12px; font-size: 11.5px; }
+    .toast.show { display: block; }
+
+    @media (max-width: 1120px) {
+      body { height: auto; overflow: auto; }
+      .studio { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="ribbon">
+    <div><i class="fa-solid fa-layer-group"></i> <strong>Konsep 2 dari 5: 3-Kolom Command Workspace</strong> — Pustaka Template Kiri · Editor Modular Tengah · Live Preview &amp; Auto-Stage Kanan</div>
+    <div class="ribbon-nav">
+      <a href="index.html">Galeri 5 Konsep</a>
+      <a href="konsep-1-studio-split.html">1. Split Studio</a>
+      <a href="konsep-2-command-3col.html" class="active">2. 3-Kolom</a>
+      <a href="konsep-3-guided-stepper.html">3. Guided Stepper</a>
+      <a href="konsep-4-live-canvas.html">4. Live Canvas</a>
+      <a href="konsep-5-bento-allinone.html">5. Bento All-in-One</a>
+    </div>
+  </div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="crown"><i class="fa-solid fa-crown"></i></div>
+      <div>
+        <div style="font-family:var(--font-display); font-weight:800; font-size:15px;">Promo Studio &amp; Auto-Stage Forward</div>
+        <div style="font-size:11px; color:var(--subtle);">Kelola banyak template promo harian · Edit stok dalam 5 detik · Kirim ke nomor pribadi &amp; forward grup</div>
+      </div>
+    </div>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <div class="pill-tabs">
+        <button id="mStruct" class="active" onclick="setEditorMode('struct')"><i class="fa-solid fa-cubes"></i> Mode Terstruktur</button>
+        <button id="mRaw" onclick="setEditorMode('raw')"><i class="fa-solid fa-code"></i> Mode Teks Bebas</button>
+      </div>
+      <button class="btn btn-soft" onclick="alert('Template baru tersimpan!')"><i class="fa-solid fa-floppy-disk"></i> Simpan Template</button>
+    </div>
+  </header>
+
+  <div class="studio">
+    <!-- COLUMN 1: TEMPLATE LIBRARY -->
+    <aside class="col-left">
+      <div class="col-head">
+        <h2><i class="fa-regular fa-bookmark" style="color:var(--indigo);"></i> Template Promo</h2>
+        <button class="btn btn-primary" style="padding:5px 9px; font-size:11px;" onclick="selectTemplate(0)"><i class="fa-solid fa-plus"></i> Baru</button>
+      </div>
+      <div class="tpl-list" id="tplList"></div>
+      <div style="padding:12px; border-top:1px solid var(--border); background:#FAFBFD; font-size:11px; color:var(--subtle);">
+        <i class="fa-solid fa-lightbulb" style="color:#F59E0B;"></i> Klik template mana saja untuk langsung memuat banner, tabel harga, dan tautan CTA-nya.
+      </div>
+    </aside>
+
+    <!-- COLUMN 2: MODULAR EDITOR -->
+    <main class="col-mid">
+      <div id="structEditor" style="display:flex; flex-direction:column; gap:14px;">
+        <section class="card">
+          <div class="card-h">
+            <span><i class="fa-regular fa-image" style="color:var(--indigo); margin-right:6px;"></i> Poster Banner &amp; Judul</span>
+            <span class="chip"><i class="fa-solid fa-check"></i> Banner Aktif</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr auto; gap:10px; margin-bottom:10px;">
+            <input id="eTitle" class="input" oninput="syncFromStruct()" />
+            <label class="btn btn-soft" style="cursor:pointer;">
+              <i class="fa-solid fa-image"></i> Ganti Banner
+              <input type="file" accept="image/*" style="display:none;" onchange="changeImg(event)" />
+            </label>
+          </div>
+          <label style="font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px;">
+            <input id="eTime" type="checkbox" checked onchange="syncFromStruct()" />
+            Tambahkan stempel <em>Diperbarui: 17 Dec 2026, 11:17 WIB</em> otomatis saat dikirim
+          </label>
+        </section>
+
+        <section class="card">
+          <div class="card-h">
+            <span><i class="fa-solid fa-box-open" style="color:var(--gold); margin-right:6px;"></i> Produk, Stok &amp; Tier Harga</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+            <input id="eProd" class="input" placeholder="Nama produk" oninput="syncFromStruct()" />
+            <input id="eSub" class="input" placeholder="Garansi & Stok" oninput="syncFromStruct()" />
+          </div>
+          <textarea id="eTiers" rows="4" class="input" style="font-family:var(--font-mono); font-size:12px;" oninput="syncFromStruct()"></textarea>
+        </section>
+
+        <section class="card">
+          <div class="card-h">
+            <span><i class="fa-solid fa-bullhorn" style="color:var(--emerald); margin-right:6px;"></i> Highlight &amp; Link CTA</span>
+          </div>
+          <textarea id="eBody" rows="3" class="input" style="margin-bottom:10px;" oninput="syncFromStruct()"></textarea>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+            <input id="eLink1" class="input" placeholder="Link Bot Telegram" oninput="syncFromStruct()" />
+            <input id="eLink2" class="input" placeholder="Link Website Store" oninput="syncFromStruct()" />
+          </div>
+        </section>
+      </div>
+
+      <!-- RAW WHATSAPP MARKDOWN MODE -->
+      <section id="rawEditor" class="card" style="display:none;">
+        <div class="card-h"><span><i class="fa-solid fa-pen-nib" style="color:var(--indigo); margin-right:6px;"></i> Editor Teks WhatsApp Bebas</span></div>
+        <div class="toolbar">
+          <button class="tool-btn" onclick="wrapRaw('*','*')"><i class="fa-solid fa-bold"></i> Bold</button>
+          <button class="tool-btn" onclick="wrapRaw('_','_')"><i class="fa-solid fa-italic"></i> Italic</button>
+          <button class="tool-btn" onclick="wrapRaw('~','~')"><i class="fa-solid fa-strikethrough"></i> Coret</button>
+          <button class="tool-btn" onclick="wrapRaw('> ','')"><i class="fa-solid fa-quote-left"></i> Kutipan</button>
+          <button class="tool-btn" onclick="wrapRaw('```\n','\n```')"><i class="fa-solid fa-code"></i> Monospace</button>
+        </div>
+        <textarea id="rawText" rows="16" class="input" style="font-family:var(--font-mono); font-size:12px;" oninput="renderFromRaw()"></textarea>
+      </section>
+    </main>
+
+    <!-- COLUMN 3: PREVIEW + AUTO-STAGE + QUICK TARGET -->
+    <aside class="col-right">
+      <div style="font-size:12px; font-weight:700; color:var(--muted); display:flex; justify-content:space-between;">
+        <span><i class="fa-brands fa-whatsapp" style="color:var(--emerald);"></i> Live Preview WhatsApp</span>
+        <span style="font-family:var(--font-mono); font-size:11px;">Forward Ready</span>
+      </div>
+
+      <div class="wa-card">
+        <div class="wa-bbl">
+          <div class="wa-img" id="waImg">
+            <div style="color:#fff;">
+              <div style="font-size:9px; font-weight:800; color:#FDE68A;">OFFICIAL RAJAHEMAT</div>
+              <div style="font-family:var(--font-display); font-size:14px; font-weight:800; line-height:1.15; margin-top:4px;">SMARTER WITH AI.<br/>BETTER WITH RAJAHEMAT.</div>
+            </div>
+            <i class="fa-solid fa-robot" style="font-size:26px; color:#FDE68A;"></i>
+          </div>
+          <div id="waContent" style="padding:2px 4px; white-space:pre-line; word-break:break-word;"></div>
+          <div style="text-align:right; font-size:10px; opacity:0.65; margin-top:4px;">11:17 <i class="fa-solid fa-check-double" style="color:#53BDEB;"></i></div>
+        </div>
+      </div>
+
+      <div class="card" style="padding:14px;">
+        <div class="card-h" style="margin-bottom:8px;"><span><i class="fa-solid fa-paper-plane" style="color:var(--indigo); margin-right:5px;"></i> Kirim Master &amp; Forward</span></div>
+        <div style="font-size:11.5px; color:var(--muted); margin-bottom:6px;">Nomor Pribadi Staging:</div>
+        <input class="input" value="6282112488834" style="font-family:var(--font-mono); margin-bottom:8px;" />
+        <div style="font-size:11.5px; color:var(--muted); margin-bottom:6px;">Target Preset Grup:</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+          <span class="chip"><i class="fa-solid fa-hashtag"></i> promo-utama (18 grup)</span>
+          <span class="chip" style="background:var(--gold-soft); color:var(--gold);"><i class="fa-regular fa-clock"></i> Tiap +1 Jam</span>
+        </div>
+        <button class="btn btn-primary" style="width:100%;" onclick="document.getElementById('stageToast').classList.add('show')">
+          <i class="fa-solid fa-rocket"></i> Kirim ke Pribadi &amp; Lanjut Jadwal
+        </button>
+        <div id="stageToast" class="toast" style="margin-top:10px;">
+          <strong><i class="fa-solid fa-circle-check"></i> Master Terkirim!</strong><br/>
+          ID Pesan terkunci otomatis → siap forward ke 18 grup.
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const templates = [
+      {
+        name: 'Promo ChatGPT Plus PIX',
+        tag: 'Stok: 13 · AI Premium',
+        title: '🔥 PROMO SPESIAL — OFFICIAL RAJAHEMAT',
+        prod: '✅ ChatGPT Plus 1 Bulan Private',
+        sub: '🔹 BILL PIX - Garansi 1 Hari (Stok: 13)',
+        tiers: '1-4 pcs   : Rp30.000 (≈ 1.64 USDT)\n5-9 pcs   : Rp28.000 (≈ 1.54 USDT)\n10-14 pcs : Rp26.000 (≈ 1.43 USDT)\n15+ pcs   : Rp25.000 (≈ 1.37 USDT)',
+        body: '⚡ Kirim Otomatis 24/7 — Tanpa antre admin, akun langsung masuk setelah bayar.\n💳 Bayar Bebas & Mudah — QRIS, Saldo, atau Crypto USDT (Binance Pay · 0% Fee).',
+        link1: 'https://t.me/OfficialRajahematBot',
+        link2: 'https://rajahemat.id',
+      },
+      {
+        name: 'Promo ChatGPT Fresh Bill 100rb',
+        tag: 'Garansi 1 Minggu',
+        title: '🚨 PROMO CHATGPT AI PLUS PRIVATE',
+        prod: '💎 Fresh Bill • 1 Bulan • Bergaransi 1 Minggu',
+        sub: '🔹 Mode Chat / Work / Codex · Thinking Light/Medium',
+        tiers: '1-4 akun  : Rp100.000 / akun (Normal Rp140.000)\n5+ akun   : Rp95.000 / akun (Reseller)',
+        body: '⚡ Proses cepat, akun private anti-limit.\n💬 Cukup balas "Saya mau min" untuk langsung order!',
+        link1: 'https://wa.me/6282112488834',
+        link2: 'https://rajahemat.id',
+      },
+      {
+        name: 'Booster Followers IG & TikTok',
+        tag: 'Booster Sosmed',
+        title: '🚀 PRICELIST BOOSTER SOSMED RAJAHEMAT',
+        prod: '✅ Instagram & TikTok High Quality',
+        sub: '🔹 Tanpa Password · Proses Cepat · Bergaransi Refill',
+        tiers: 'IG 1.000 Flw   : Rp25.000\nIG 5.000 Flw   : Rp115.000\nTT 10.000 View : Rp12.000',
+        body: '⚡ Cocok untuk akun jualan, affiliate, maupun personal branding.',
+        link1: 'https://wa.me/6282112488834',
+        link2: 'https://rajahemat.id',
+      }
+    ];
+
+    let activeIdx = 0;
+
+    function renderTplList() {
+      document.getElementById('tplList').innerHTML = templates.map((t, i) => `
+        <button class="tpl-item ${i === activeIdx ? 'active' : ''}" onclick="selectTemplate(${i})">
+          <div class="tpl-name">${t.name}</div>
+          <div class="tpl-meta"><span>${t.tag}</span><span><i class="fa-regular fa-image"></i> Banner</span></div>
+        </button>
+      `).join('');
+    }
+
+    function selectTemplate(i) {
+      activeIdx = i;
+      const t = templates[i];
+      document.getElementById('eTitle').value = t.title;
+      document.getElementById('eProd').value = t.prod;
+      document.getElementById('eSub').value = t.sub;
+      document.getElementById('eTiers').value = t.tiers;
+      document.getElementById('eBody').value = t.body;
+      document.getElementById('eLink1').value = t.link1;
+      document.getElementById('eLink2').value = t.link2;
+      renderTplList();
+      syncFromStruct();
+    }
+
+    function buildCaption() {
+      const timeLine = document.getElementById('eTime').checked ? '_Diperbarui: 17 Dec 2026, 11:17 WIB_\n' : '';
+      return `*${document.getElementById('eTitle').value}*\n${timeLine}\n> *${document.getElementById('eProd').value}*\n> ${document.getElementById('eSub').value}\n\`\`\`\n${document.getElementById('eTiers').value}\n\`\`\`\n${document.getElementById('eBody').value}\n\n👇 *Amankan stok Anda sekarang:*\n⚡ Order Bot: ${document.getElementById('eLink1').value}\n🌐 Store Web: ${document.getElementById('eLink2').value}`;
+    }
+
+    function syncFromStruct() {
+      const txt = buildCaption();
+      document.getElementById('rawText').value = txt;
+      renderWaHtml(txt);
+    }
+
+    function renderFromRaw() {
+      renderWaHtml(document.getElementById('rawText').value);
+    }
+
+    function renderWaHtml(txt) {
+      let safe = txt.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      safe = safe.replace(/```([\s\S]*?)```/g, '<div class="wa-quote"><div class="wa-mono">$1</div></div>');
+      safe = safe.replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
+      safe = safe.replace(/_([^_]+)_/g, '<em>$1</em>');
+      safe = safe.replace(/(https?:\/\/[^\s<]+)/g, '<span style="color:#53BDEB;text-decoration:underline;">$1</span>');
+      document.getElementById('waContent').innerHTML = safe;
+    }
+
+    function setEditorMode(mode) {
+      document.getElementById('structEditor').style.display = mode === 'struct' ? 'flex' : 'none';
+      document.getElementById('rawEditor').style.display = mode === 'raw' ? 'block' : 'none';
+      document.getElementById('mStruct').classList.toggle('active', mode === 'struct');
+      document.getElementById('mRaw').classList.toggle('active', mode === 'raw');
+    }
+
+    function wrapRaw(prefix, suffix) {
+      const el = document.getElementById('rawText');
+      const s = el.selectionStart, e = el.selectionEnd;
+      el.value = el.value.slice(0, s) + prefix + el.value.slice(s, e) + suffix + el.value.slice(e);
+      renderFromRaw();
+    }
+
+    function changeImg(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      document.getElementById('waImg').innerHTML = `<img src="${URL.createObjectURL(f)}" style="width:100%;height:100%;object-fit:cover;border-radius:8px;" />`;
+      document.getElementById('waImg').style.padding = '0';
+    }
+
+    selectTemplate(0);
+  </script>
+</body>
+</html>

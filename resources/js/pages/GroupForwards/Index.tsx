@@ -17,7 +17,7 @@ interface ForwardJobRow {
     account_label: string;
     status: string;
     schedule_mode: 'now' | 'multi_once' | 'recurring';
-    source_type: 'inbox' | 'waha_chat';
+    source_type: 'inbox' | 'waha_chat' | 'promo_studio';
     source_preview: string | null;
     source_has_media: boolean;
     target_groups_count: number;
@@ -128,6 +128,10 @@ export default function GroupForwardsIndex({ accounts, jobs, groups, selectedAcc
                     Teruskan pesan dari Inbox atau Chat/Grup WAHA ke grup yang sudah diikuti dengan Pacing 5 Lapis &amp; multi-jadwal.
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
+                    <Link href="/group-forwards/promo-studio" className="royale-btn-emerald">
+                        <i className="fa-solid fa-wand-magic-sparkles" aria-hidden="true" />
+                        <span>Buat Pesan Promo</span>
+                    </Link>
                     <Link href="/group-forwards/join" className="royale-btn-soft">
                         <i className="fa-solid fa-user-group text-indigo-600" aria-hidden="true" />
                         <span>Auto Join Grup</span>
@@ -174,7 +178,14 @@ export default function GroupForwardsIndex({ accounts, jobs, groups, selectedAcc
                                 return (
                                     <tr key={job.id} className="hover:bg-slate-50/70">
                                         <td className="px-4 py-3 max-w-xs">
-                                            <div className="font-semibold text-slate-900">{job.name}</div>
+                                            <div className="font-semibold text-slate-900 flex items-center gap-1.5 flex-wrap">
+                                                <span>{job.name}</span>
+                                                {job.source_type === 'promo_studio' && (
+                                                    <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-bold">
+                                                        Promo Studio
+                                                    </span>
+                                                )}
+                                            </div>
                                             <div className="text-[11px] text-slate-500 truncate">
                                                 {job.source_has_media ? '[Media] ' : ''}
                                                 {job.source_preview || '(Pesan media tanpa teks)'}

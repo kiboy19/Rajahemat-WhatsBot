@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galeri 5 Konsep UI — Promo Builder &amp; Auto-Stage Forward Grup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'DM Sans', sans-serif;
+      background: #0F172A;
+      color: #F8FAFC;
+      padding: 36px 22px 60px;
+      line-height: 1.55;
+    }
+    .container { max-width: 1280px; margin: 0 auto; }
+    header { margin-bottom: 30px; display: flex; justify-content: space-between; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+    h1 { font-family: 'Outfit', sans-serif; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
+    .sub { color: #94A3B8; font-size: 14px; max-width: 740px; margin-top: 6px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px; background: #1E293B;
+      border: 1px solid #334155; color: #FDE68A; padding: 7px 14px; border-radius: 999px;
+      font-size: 12px; font-weight: 700;
+    }
+
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 24px; }
+    .card {
+      background: #162032; border: 1px solid #26354F; border-radius: 20px; overflow: hidden;
+      display: flex; flex-direction: column; transition: transform 0.18s, border-color 0.18s;
+    }
+    .card:hover { transform: translateY(-4px); border-color: #6366F1; }
+
+    .thumb {
+      height: 155px; padding: 14px; background: #0B1221; border-bottom: 1px solid #26354F;
+      display: flex; align-items: stretch;
+    }
+    .wire { flex: 1; border-radius: 10px; overflow: hidden; display: grid; gap: 6px; padding: 8px; background: #F3F5FB; }
+    .w-box { background: #fff; border: 1px solid #DCE2F2; border-radius: 6px; }
+    .w-indigo { background: linear-gradient(135deg,#312E81,#4F46E5); border-radius: 6px; }
+    .w-wa { background: #0B141A; border: 1px solid #1F2C34; border-radius: 8px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+    .w-bbl { background: #005C4B; border-radius: 5px; flex: 1; }
+
+    .body { padding: 18px 20px; flex: 1; display: flex; flex-direction: column; gap: 10px; }
+    .tag {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700;
+      padding: 3px 10px; border-radius: 999px; width: fit-content;
+    }
+    h2 { font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 800; }
+    p { font-size: 13px; color: #CBD5E1; }
+    ul { list-style: none; font-size: 12px; color: #94A3B8; display: flex; flex-direction: column; gap: 5px; }
+    ul i { width: 16px; text-align: center; color: #818CF8; }
+
+    .foot { padding: 0 20px 20px; }
+    .btn {
+      width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 10px 14px; border-radius: 11px; font-size: 13px; font-weight: 700;
+      text-decoration: none; background: #4338CA; color: #fff; transition: background 0.15s;
+    }
+    .btn:hover { background: #4F46E5; }
+
+    .note {
+      background: #162032; border: 1px solid #26354F; border-radius: 16px; padding: 18px 22px;
+      font-size: 13px; color: #CBD5E1;
+    }
+
+    @media (max-width: 1024px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>5 Konsep UI — Promo Builder &amp; Auto-Stage Forward Grup</h1>
+        <p class="sub">Setiap konsep sudah <strong>interaktif</strong>: Anda bisa mengedit judul, stok, tabel harga monospace, mengunggah gambar banner, hingga mencoba simulasi kirim ke nomor pribadi secara langsung di browser.</p>
+      </div>
+      <span class="pill"><i class="fa-solid fa-crown"></i> Selaras Desain Rajahemat Royale</span>
+    </header>
+
+    <section class="grid">
+      <!-- KONSEP 1 -->
+      <article class="card">
+        <div class="thumb">
+          <div class="wire" style="grid-template-columns: 1.3fr 0.8fr;">
+            <div style="display:flex; flex-direction:column; gap:5px;">
+              <div class="w-box" style="height:28%;"></div>
+              <div class="w-box" style="flex:1;"></div>
+              <div class="w-indigo" style="height:24%;"></div>
+            </div>
+            <div class="w-wa"><div class="w-bbl"></div></div>
+          </div>
+        </div>
+        <div class="body">
+          <span class="tag" style="background:rgba(16,185,129,0.16); color:#6EE7B7;"><i class="fa-solid fa-star"></i> Konsep 1 · Paling Seimbang</span>
+          <h2>Studio Split-Screen</h2>
+          <p>Form builder terstruktur di kiri berdampingan dengan mockup HP WhatsApp *sticky* (bisa switch Mode Gelap/Terang) di kanan.</p>
+          <ul>
+            <li><i class="fa-solid fa-check"></i> Baris tier harga dinamis (+ tambah/hapus baris)</li>
+            <li><i class="fa-solid fa-check"></i> Preview persis layar HP real-time saat mengetik</li>
+            <li><i class="fa-solid fa-check"></i> Cocok untuk update stok &amp; harga harian yang cepat</li>
+          </ul>
+        </div>
+        <div class="foot">
+          <a class="btn" href="konsep-1-studio-split.html"><i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Konsep 1</a>
+        </div>
+      </article>
+
+      <!-- KONSEP 2 -->
+      <article class="card">
+        <div class="thumb">
+          <div class="wire" style="grid-template-columns: 0.65fr 1.2fr 0.9fr;">
+            <div class="w-box"></div>
+            <div class="w-box"></div>
+            <div class="w-wa"><div class="w-bbl"></div></div>
+          </div>
+        </div>
+        <div class="body">
+          <span class="tag" style="background:rgba(99,102,241,0.2); color:#A5B4FC;"><i class="fa-solid fa-layer-group"></i> Konsep 2 · Multi-Template</span>
+          <h2>3-Kolom Command Workspace</h2>
+          <p>Pustaka template promo di kiri, editor dual-mode (Terstruktur / Teks Bebas + toolbar format) di tengah, preview &amp; staging di kanan.</p>
+          <ul>
+            <li><i class="fa-solid fa-check"></i> Pindah antar banyak template promo dalam 1 klik</li>
+            <li><i class="fa-solid fa-check"></i> Bisa beralih ke editor teks WhatsApp bebas</li>
+            <li><i class="fa-solid fa-check"></i> Ideal bila Anda menjual banyak variasi produk</li>
+          </ul>
+        </div>
+        <div class="foot">
+          <a class="btn" href="konsep-2-command-3col.html"><i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Konsep 2</a>
+        </div>
+      </article>
+
+      <!-- KONSEP 3 -->
+      <article class="card">
+        <div class="thumb">
+          <div class="wire" style="grid-template-rows: 26% 74%;">
+            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:4px;">
+              <div class="w-indigo"></div><div class="w-box"></div><div class="w-box"></div><div class="w-box"></div>
+            </div>
+            <div style="display:grid; grid-template-columns:1.3fr 0.7fr; gap:5px;">
+              <div class="w-box"></div><div class="w-wa"><div class="w-bbl"></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="body">
+          <span class="tag" style="background:rgba(245,158,11,0.18); color:#FDE68A;"><i class="fa-solid fa-shoe-prints"></i> Konsep 3 · Anti-Salah</span>
+          <h2>Guided 4-Step Flow</h2>
+          <p>Alur wizard 4 tahap jelas: Desain Promo → Kirim ke Pribadi → Pilih Grup → Jadwal 24 Jam, dengan preview mini selalu menempel.</p>
+          <ul>
+            <li><i class="fa-solid fa-check"></i> Fokus 1 tugas per layar, sangat rapi &amp; tenang</li>
+            <li><i class="fa-solid fa-check"></i> Validasi bertahap agar admin tidak lupa langkah</li>
+            <li><i class="fa-solid fa-check"></i> Paling menyatu dengan Wizard Forward Grup saat ini</li>
+          </ul>
+        </div>
+        <div class="foot">
+          <a class="btn" href="konsep-3-guided-stepper.html"><i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Konsep 3</a>
+        </div>
+      </article>
+
+      <!-- KONSEP 4 -->
+      <article class="card">
+        <div class="thumb">
+          <div class="wire" style="background:#0E1525; grid-template-columns:1.25fr 0.75fr;">
+            <div class="w-wa"><div class="w-bbl" style="border:1.5px solid #FDE68A;"></div></div>
+            <div style="background:#141E33; border:1px solid #263759; border-radius:6px;"></div>
+          </div>
+        </div>
+        <div class="body">
+          <span class="tag" style="background:rgba(56,189,248,0.18); color:#7DD3FC;"><i class="fa-solid fa-wand-magic-sparkles"></i> Konsep 4 · WYSIWYG</span>
+          <h2>Interactive Live-Canvas</h2>
+          <p>Edit langsung dengan mengklik blok di dalam bubble WhatsApp (Banner, Judul, Kotak Harga, CTA) + bar kontrol melayang di bawah.</p>
+          <ul>
+            <li><i class="fa-solid fa-check"></i> Pengalaman visual modern ala desainer kanvas</li>
+            <li><i class="fa-solid fa-check"></i> Inspector kontekstual sesuai blok yang diklik</li>
+            <li><i class="fa-solid fa-check"></i> Pilih nomor staging, preset grup &amp; jadwal di bottom bar</li>
+          </ul>
+        </div>
+        <div class="foot">
+          <a class="btn" href="konsep-4-live-canvas.html"><i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Konsep 4</a>
+        </div>
+      </article>
+
+      <!-- KONSEP 5 -->
+      <article class="card">
+        <div class="thumb">
+          <div class="wire" style="grid-template-rows: 26% 74%;">
+            <div class="w-indigo"></div>
+            <div style="display:grid; grid-template-columns:1.2fr 0.9fr 0.9fr; gap:5px;">
+              <div class="w-box"></div><div class="w-wa"><div class="w-bbl"></div></div><div class="w-box"></div>
+            </div>
+          </div>
+        </div>
+        <div class="body">
+          <span class="tag" style="background:rgba(244,63,94,0.18); color:#FDA4AF;"><i class="fa-solid fa-bolt"></i> Konsep 5 · Power User</span>
+          <h2>Compact Bento All-in-One</h2>
+          <p>Seluruh proses (Editor Promo, Preview, Staging Pribadi, Preset Grup, Jadwal +1 Jam, dan Riwayat Master) dalam 1 layar Bento.</p>
+          <ul>
+            <li><i class="fa-solid fa-check"></i> 1 klik "Kirim Master &amp; Jadwalkan" tanpa pindah tab</li>
+            <li><i class="fa-solid fa-check"></i> Tabel Riwayat Pesan Master untuk forward ulang instan</li>
+            <li><i class="fa-solid fa-check"></i> Paling cepat untuk operasional promosi harian</li>
+          </ul>
+        </div>
+        <div class="foot">
+          <a class="btn" href="konsep-5-bento-allinone.html"><i class="fa-solid fa-arrow-up-right-from-square"></i> Buka Konsep 5</a>
+        </div>
+      </article>
+    </section>
+
+    <div class="note">
+      <i class="fa-solid fa-circle-info" style="color:#818CF8; margin-right:6px;"></i>
+      <strong>Cara Memilih:</strong> Buka masing-masing konsep di atas, coba ubah angka stok/harga atau klik tombol-tombolnya. Anda bisa memilih <strong>1 konsep favorit</strong> atau menggabungkannya (misal: <em>"Konsep 1 tapi tambah tabel Riwayat Pesan Master dari Konsep 5"</em>).
+    </div>
+  </div>
+</body>
+</html>

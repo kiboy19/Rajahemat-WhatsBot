@@ -59,6 +59,7 @@ class WhatsappAccount extends Model
         'label',
         'waha_session_name',
         'expected_phone_e164',
+        'default_staging_phone',
         'connected_phone_e164',
         'connected_wa_id',
         'connection_status',

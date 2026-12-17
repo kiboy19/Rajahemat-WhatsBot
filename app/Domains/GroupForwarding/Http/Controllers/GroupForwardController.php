@@ -14,6 +14,7 @@ use App\Models\GroupForwardDelivery;
 use App\Models\GroupForwardJob;
 use App\Models\GroupForwardRun;
 use App\Models\Message;
+use App\Models\PromoTemplate;
 use App\Models\WhatsappAccount;
 use App\Models\WhatsappGroup;
 use Illuminate\Http\JsonResponse;
@@ -163,7 +164,7 @@ class GroupForwardController extends Controller
         return back()->with('success', 'Label preset grup diperbarui.');
     }
 
-    public function create(): Response
+    public function create(Request $request): Response
     {
         Gate::authorize('manage', WhatsappAccount::class);
 
@@ -185,9 +186,34 @@ class GroupForwardController extends Controller
             ->orderBy('subject')
             ->get(['id', 'whatsapp_account_id', 'group_jid', 'subject', 'is_announce', 'tags']);
 
+        $stagedSource = null;
+        if ($request->boolean('from_promo_studio')) {
+            $rawStaged = $request->session()->get('promo_studio.staged_source');
+            if (is_array($rawStaged) && ! empty($rawStaged['source_provider_message_id'])) {
+                $stagedSource = $rawStaged;
+            }
+        } elseif ($request->integer('staged_template_id') > 0) {
+            $tpl = PromoTemplate::query()->find($request->integer('staged_template_id'));
+            if ($tpl !== null && $tpl->last_staged_provider_message_id !== null && $tpl->last_staged_chat_id !== null) {
+                $stagedSource = [
+                    'whatsapp_account_id' => $tpl->whatsapp_account_id ?: ($accounts->first()['id'] ?? null),
+                    'name' => $tpl->name,
+                    'source_type' => GroupForwardJob::SOURCE_PROMO_STUDIO,
+                    'source_chat_id' => $tpl->last_staged_chat_id,
+                    'source_provider_message_id' => $tpl->last_staged_provider_message_id,
+                    'source_preview' => mb_substr($tpl->custom_caption ?: $tpl->title, 0, 500),
+                    'source_has_media' => $tpl->banner_media_asset_id !== null,
+                    'source_sender_label' => 'Promo Studio (+'.($tpl->last_staged_phone ?? '').')',
+                    'banner_url' => $tpl->banner_media_asset_id !== null ? "/media/{$tpl->banner_media_asset_id}" : null,
+                    'staging_phone' => $tpl->last_staged_phone,
+                ];
+            }
+        }
+
         return Inertia::render('GroupForwards/Create', [
             'accounts' => $accounts,
             'groups' => $groups,
+            'stagedSource' => $stagedSource,
         ]);
     }
 
@@ -237,7 +263,10 @@ class GroupForwardController extends Controller
 
         $data = $request->validate([
             'whatsapp_account_id' => ['required', 'integer', Rule::exists('whatsapp_accounts', 'id')],
-            'source_type' => ['required', Rule::in([GroupForwardJob::SOURCE_INBOX, GroupForwardJob::SOURCE_WAHA_CHAT])],
+            'source_type' => ['required', Rule::in([
+                GroupForwardJob::SOURCE_INBOX,
+                GroupForwardJob::SOURCE_WAHA_CHAT,
+            ])],
             'chat_id' => ['nullable', 'string', 'max:120'],
             'search' => ['nullable', 'string', 'max:120'],
         ]);
@@ -315,7 +344,11 @@ class GroupForwardController extends Controller
         $data = $request->validate([
             'whatsapp_account_id' => ['required', 'integer', Rule::exists('whatsapp_accounts', 'id')],
             'name' => ['required', 'string', 'max:160'],
-            'source_type' => ['required', Rule::in([GroupForwardJob::SOURCE_INBOX, GroupForwardJob::SOURCE_WAHA_CHAT])],
+            'source_type' => ['required', Rule::in([
+                GroupForwardJob::SOURCE_INBOX,
+                GroupForwardJob::SOURCE_WAHA_CHAT,
+                GroupForwardJob::SOURCE_PROMO_STUDIO,
+            ])],
             'source_chat_id' => ['required', 'string', 'max:120'],
             'source_provider_message_id' => ['required', 'string', 'max:255'],
             'source_preview' => ['nullable', 'string', 'max:500'],
