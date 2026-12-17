@@ -438,6 +438,8 @@ class PromoStudioTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('GroupForwards/PromoStudio')
+                ->where('activeTemplateId', $saved->id)
+                ->where('templates.0.id', $saved->id)
                 ->where('templates.0.usdt_rate_idr', 18300)
                 ->where('templates.0.auto_convert_usdt', true)
                 ->has('templates.0.products', 2)

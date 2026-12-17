@@ -24,7 +24,7 @@ class PromoStudioController extends Controller
         private readonly PromoStudioService $studioService,
     ) {}
 
-    public function index(): Response
+    public function index(Request $request): Response
     {
         Gate::authorize('manage', WhatsappAccount::class);
 
@@ -52,6 +52,7 @@ class PromoStudioController extends Controller
         $templates = PromoTemplate::query()
             ->with(['bannerMedia:id,original_filename,mime_type'])
             ->orderByDesc('updated_at')
+            ->orderByDesc('id')
             ->limit(50)
             ->get()
             ->map(static function (PromoTemplate $t): array {
@@ -95,9 +96,15 @@ class PromoStudioController extends Controller
             })
             ->values();
 
+        $flashedActiveId = $request->session()->get('promo_studio.active_template_id');
+        $activeTemplateId = is_numeric($flashedActiveId) && $templates->contains('id', (int) $flashedActiveId)
+            ? (int) $flashedActiveId
+            : ($templates->first()['id'] ?? null);
+
         return Inertia::render('GroupForwards/PromoStudio', [
             'accounts' => $accounts,
             'templates' => $templates,
+            'activeTemplateId' => $activeTemplateId,
         ]);
     }
 
@@ -119,7 +126,9 @@ class PromoStudioController extends Controller
             existing: $existing,
         );
 
-        return back()->with('success', "Template promo \"{$saved->name}\" berhasil disimpan.");
+        return back()
+            ->with('promo_studio.active_template_id', $saved->id)
+            ->with('success', "Template promo \"{$saved->name}\" berhasil disimpan.");
     }
 
     public function destroyTemplate(PromoTemplate $template): RedirectResponse
