@@ -13,17 +13,17 @@ Schedule::command('system:heartbeat')
 
 Schedule::command('campaigns:tick')
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping(2);
 
 Schedule::command('forwarding:tick')
     ->everyMinute()
-    ->withoutOverlapping();
+    ->withoutOverlapping(2);
 
 Schedule::command('waha:sync-health')
     ->everyFiveMinutes()
-    ->withoutOverlapping();
+    ->withoutOverlapping(5);
 
 Schedule::command('app:prune-retention')
     ->dailyAt('02:30')
     ->timezone('Asia/Jakarta')
-    ->withoutOverlapping();
+    ->withoutOverlapping(30);
