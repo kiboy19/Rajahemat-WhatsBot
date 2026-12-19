@@ -215,6 +215,7 @@ class ContactForwardController extends Controller
 
         $runs = $contactForwardJob->runs->map(static function (ContactForwardRun $r): array {
             $counts = $r->deliveries()
+                ->reorder()
                 ->selectRaw('status, COUNT(*) as cnt')
                 ->groupBy('status')
                 ->pluck('cnt', 'status')

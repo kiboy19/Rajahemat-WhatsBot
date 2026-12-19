@@ -61,6 +61,6 @@ class ContactForwardRun extends Model
 
     public function deliveries(): HasMany
     {
-        return $this->hasMany(ContactForwardDelivery::class)->orderBy('scheduled_at')->orderBy('id');
+        return $this->hasMany(ContactForwardDelivery::class);
     }
 }

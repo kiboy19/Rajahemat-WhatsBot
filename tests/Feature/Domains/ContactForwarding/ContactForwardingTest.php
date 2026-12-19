@@ -241,6 +241,29 @@ class ContactForwardingTest extends TestCase
         $run = $job->runs()->firstOrFail();
         $this->assertSame(2, $run->deliveries()->count());
 
+        // Regression guard for PostgreSQL SQLSTATE[42803]: show() GROUP BY status must never emit ORDER BY
+        $groupByQueries = [];
+        \Illuminate\Support\Facades\DB::listen(static function ($query) use (&$groupByQueries): void {
+            if (stripos($query->sql, 'group by') !== false && stripos($query->sql, 'contact_forward_deliveries') !== false) {
+                $groupByQueries[] = $query->sql;
+            }
+        });
+
+        $this->actingAs($owner)
+            ->get("/contact-forwards/{$job->id}")
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('ContactForwards/Show')
+                ->where('job.id', $job->id)
+                ->where('runs.0.pending_count', 2)
+                ->has('deliveries', 2)
+            );
+
+        $this->assertNotEmpty($groupByQueries);
+        foreach ($groupByQueries as $sql) {
+            $this->assertStringNotContainsStringIgnoringCase('order by', $sql);
+        }
+
         // Set run to running & both deliveries due now so we test worker execution + real-time STOP guard
         $run->update(['status' => ContactForwardRun::STATUS_RUNNING, 'started_at' => now('UTC')]);
         $deliveries = $run->deliveries()->orderBy('id')->get();
