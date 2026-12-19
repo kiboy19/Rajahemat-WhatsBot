@@ -1,7 +1,16 @@
+x-default-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "20m"
+    max-file: "3"
+
 services:
   nginx:
     image: nginx:1.27-alpine
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 64m
+    memswap_limit: 96m
     ports:
       - "${APP_HTTP_BIND:-127.0.0.1}:${APP_HTTP_PORT:-8080}:80"
     volumes:
@@ -18,6 +27,9 @@ services:
       context: .
       dockerfile: docker/php/Dockerfile
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 256m
+    memswap_limit: 384m
     env_file:
       - .env
     volumes:
@@ -35,7 +47,10 @@ services:
       context: .
       dockerfile: docker/php/Dockerfile
     restart: unless-stopped
-    command: ["php", "artisan", "queue:work", "redis", "--queue=inbound,admin", "--sleep=1", "--tries=3", "--max-time=3600"]
+    logging: *default-logging
+    mem_limit: 192m
+    memswap_limit: 256m
+    command: ["php", "artisan", "queue:work", "redis", "--queue=inbound,admin", "--sleep=1", "--tries=3", "--memory=128", "--max-time=3600"]
     env_file:
       - .env
     volumes:
@@ -53,7 +68,10 @@ services:
       context: .
       dockerfile: docker/php/Dockerfile
     restart: unless-stopped
-    command: ["php", "artisan", "queue:work", "redis", "--queue=broadcast", "--sleep=2", "--tries=1", "--timeout=60", "--max-time=3600"]
+    logging: *default-logging
+    mem_limit: 192m
+    memswap_limit: 256m
+    command: ["php", "artisan", "queue:work", "redis", "--queue=broadcast", "--sleep=2", "--tries=1", "--timeout=60", "--memory=128", "--max-time=3600"]
     env_file:
       - .env
     volumes:
@@ -71,6 +89,9 @@ services:
       context: .
       dockerfile: docker/php/Dockerfile
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 160m
+    memswap_limit: 256m
     command: ["php", "artisan", "schedule:work"]
     env_file:
       - .env
@@ -87,7 +108,11 @@ services:
   waha:
     image: ${WAHA_PINNED_IMAGE:-devlikeapro/waha:gows}
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 900m
+    memswap_limit: 1280m
     environment:
+      NODE_OPTIONS: "--max-old-space-size=640"
       WAHA_BASE_URL: "http://waha:3000"
       WHATSAPP_DEFAULT_ENGINE: "${WAHA_DEFAULT_ENGINE:-GOWS}"
       WAHA_API_KEY: "${WAHA_API_KEY}"
@@ -104,6 +129,9 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging: *default-logging
+    mem_limit: 256m
+    memswap_limit: 384m
     environment:
       POSTGRES_DB: "${DB_DATABASE:-rajahemat_bot}"
       POSTGRES_USER: "${DB_USERNAME:-rajahemat}"
@@ -121,7 +149,10 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: ["redis-server", "--appendonly", "yes"]
+    logging: *default-logging
+    mem_limit: 96m
+    memswap_limit: 128m
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
     volumes:
       - redis_data:/data
     healthcheck:
