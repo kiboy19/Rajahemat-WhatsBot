@@ -50,6 +50,10 @@ class ProcessContactForwardDeliveryJob implements ShouldQueue
             return;
         }
 
+        if ($run->next_dispatch_at !== null && $run->next_dispatch_at->greaterThan(CarbonImmutable::now('UTC'))) {
+            return;
+        }
+
         $lock = Cache::lock("lock:broadcast_session:{$account->id}", 90);
         if (! $lock->get()) {
             return;
@@ -87,6 +91,10 @@ class ProcessContactForwardDeliveryJob implements ShouldQueue
 
         $nowUtc = CarbonImmutable::now('UTC');
         $tz = $freshRun->whatsappAccount?->timezone ?: 'Asia/Jakarta';
+
+        if ($freshRun->next_dispatch_at !== null && $freshRun->next_dispatch_at->greaterThan($nowUtc)) {
+            return [false, 0];
+        }
 
         if ($freshRun->expires_at->lessThanOrEqualTo($nowUtc)) {
             DB::transaction(function () use ($freshRun, $nowUtc, $forwardService): void {
@@ -172,7 +180,7 @@ class ProcessContactForwardDeliveryJob implements ShouldQueue
         });
 
         if ($claimed === null) {
-            return $this->scheduleNextPending($freshRun, $forwardService, $nowUtc, $tz);
+            return $this->scheduleNextPending($freshRun, $forwardService, $nowUtc, $tz, enforceCatchUpDelay: false);
         }
 
         $this->claimedDeliveryId = $claimed->id;
@@ -185,7 +193,7 @@ class ProcessContactForwardDeliveryJob implements ShouldQueue
                 'last_error' => 'Kontak berstatus Opted-Out (STOP) — otomatis dilewati.',
             ]);
 
-            return $this->scheduleNextPending($freshRun, $forwardService, CarbonImmutable::now('UTC'), $tz);
+            return $this->scheduleNextPending($freshRun, $forwardService, CarbonImmutable::now('UTC'), $tz, enforceCatchUpDelay: false);
         }
 
         try {
@@ -246,6 +254,7 @@ class ProcessContactForwardDeliveryJob implements ShouldQueue
         ContactForwardService $forwardService,
         CarbonImmutable $nowUtc,
         string $tz,
+        bool $enforceCatchUpDelay = true,
     ): array {
         $next = $run->deliveries()
             ->where('status', ContactForwardDelivery::STATUS_PENDING)
@@ -258,6 +267,31 @@ class ProcessContactForwardDeliveryJob implements ShouldQueue
             $forwardService->recalculateRunAndJobStatus($run);
 
             return [false, 0];
+        }
+
+        if ($enforceCatchUpDelay) {
+            $cfg = is_array($run->job?->schedule_config) ? $run->job->schedule_config : [];
+            $minDelay = max(5, (int) ($cfg['delay_min_sec'] ?? 30));
+            $maxDelay = max($minDelay, (int) ($cfg['delay_max_sec'] ?? 100));
+            $minNextAt = $nowUtc->addSeconds($minDelay);
+
+            if ($next->scheduled_at->greaterThanOrEqualTo($minNextAt)) {
+                $targetAt = $next->scheduled_at;
+                $waitSec = max(1, (int) $nowUtc->diffInSeconds($targetAt));
+            } else {
+                // Anti-burst catch-up protection: never fire overdue contacts back-to-back after reboot/downtime!
+                $waitSec = random_int($minDelay, $maxDelay);
+                $targetAt = $nowUtc->addSeconds($waitSec);
+                $next->update(['scheduled_at' => $targetAt]);
+            }
+
+            $nextWib = $targetAt->setTimezone($tz)->format('H:i:s');
+            $run->update([
+                'next_dispatch_at' => $targetAt,
+                'pacing_status_note' => "Berikutnya: {$next->contact_name_snapshot} pukul {$nextWib} WIB (jeda aman {$waitSec} dtk).",
+            ]);
+
+            return [true, $waitSec];
         }
 
         if ($next->scheduled_at->greaterThan($nowUtc)) {

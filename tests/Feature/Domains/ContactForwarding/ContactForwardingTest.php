@@ -283,12 +283,32 @@ class ContactForwardingTest extends TestCase
             ->andReturn(new WahaSendResult('true_628121111001@c.us_FWD001'));
         $this->app->instance(WahaGroupGatewayInterface::class, $gatewayMock);
 
-        // Process delivery 1 (Budi -> forwarded) and delivery 2 (Sari -> skipped due to real-time Opt-Out)
+        // Process delivery 1 (Budi -> forwarded)
         (new ProcessContactForwardDeliveryJob($run->id))->handle(
             $gatewayMock,
             app(ContactForwardService::class),
             app(OutboundPacingService::class),
         );
+
+        // Anti-burst catch-up guard: overdue delivery 2 MUST be pushed forward by 30-60s (never 2s burst!)
+        $runAfterFirst = $run->fresh();
+        $d2AfterFirst = $deliveries[1]->fresh();
+        $this->assertNotNull($runAfterFirst->next_dispatch_at);
+        $this->assertTrue($runAfterFirst->next_dispatch_at->greaterThan(now('UTC')->addSeconds(25)));
+        $this->assertTrue($d2AfterFirst->scheduled_at->greaterThan(now('UTC')->addSeconds(25)));
+
+        // Calling worker prematurely while next_dispatch_at is in the future must be a safe no-op
+        (new ProcessContactForwardDeliveryJob($run->id))->handle(
+            $gatewayMock,
+            app(ContactForwardService::class),
+            app(OutboundPacingService::class),
+        );
+        $this->assertSame(ContactForwardDelivery::STATUS_PENDING, $deliveries[1]->fresh()->status);
+
+        // Now fast-forward delivery 2 to due time -> skipped due to real-time Opt-Out
+        $run->update(['next_dispatch_at' => now('UTC')->subSecond()]);
+        $deliveries[1]->update(['scheduled_at' => now('UTC')->subSecond()]);
+
         (new ProcessContactForwardDeliveryJob($run->id))->handle(
             $gatewayMock,
             app(ContactForwardService::class),
