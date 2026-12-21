@@ -27,7 +27,12 @@ class CatalogRenderer
         foreach ($items as $idx => $item) {
             $num = $idx + 1;
             $lines[] = "{$num}. *{$item->name}*";
-            $lines[] = "   {$item->short_description}";
+            foreach (preg_split('/\r\n|\r|\n/', (string) $item->short_description) ?: [] as $descLine) {
+                $trimmedLine = trim($descLine);
+                if ($trimmedLine !== '') {
+                    $lines[] = "   {$trimmedLine}";
+                }
+            }
             if (! empty($item->product_url)) {
                 $lines[] = "   Tautan: {$item->product_url}";
             }

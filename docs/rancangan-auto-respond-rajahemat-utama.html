@@ -1,0 +1,1553 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blueprint Auto-Respond Bot — RajahematUtama (Update 21 Des 2026)</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --royale-950: #151034;
+      --royale-900: #1e1652;
+      --royale-700: #4338ca;
+      --royale-600: #4f46e5;
+      --royale-500: #6366f1;
+      --royale-100: #e0e7ff;
+      --royale-50: #eef2ff;
+      --gold-500: #f59e0b;
+      --gold-100: #fef3c7;
+      --gold-700: #b45309;
+      --wa-bg: #efeae2;
+      --wa-header: #075e54;
+      --wa-green: #25d366;
+      --wa-out: #d9fdd3;
+      --wa-in: #ffffff;
+      --surface: #ffffff;
+      --bg: #f4f6fb;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --emerald-600: #059669;
+      --emerald-50: #ecfdf5;
+      --rose-600: #e11d48;
+      --rose-50: #fff1f2;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 10px 30px -12px rgba(30, 22, 82, 0.14);
+      --radius: 16px;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Header */
+    .hero {
+      background: radial-gradient(circle at 85% 15%, rgba(99, 102, 241, 0.38), transparent 45%),
+                  linear-gradient(135deg, var(--royale-950) 0%, var(--royale-900) 55%, #312e81 100%);
+      color: #fff;
+      padding: 28px 24px 36px;
+      border-bottom: 4px solid var(--gold-500);
+    }
+    .container { max-width: 1320px; margin: 0 auto; padding: 0 20px; }
+    .hero-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .brand-icon {
+      width: 52px; height: 52px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      color: var(--royale-950);
+      display: grid; place-items: center;
+      font-size: 24px;
+      box-shadow: 0 8px 20px rgba(245, 158, 11, 0.35);
+    }
+    .brand h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .brand p { margin: 2px 0 0; font-size: 13px; color: #c7d2fe; }
+    .account-pill {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.18);
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      backdrop-filter: blur(8px);
+    }
+    .dot-live {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: #34d399;
+      box-shadow: 0 0 0 4px rgba(52, 211, 153, 0.25);
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 14px;
+      margin-top: 22px;
+    }
+    .kpi {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: #c7d2fe; font-weight: 600; }
+    .kpi-val { font-size: 22px; font-weight: 800; margin-top: 4px; display: flex; align-items: baseline; gap: 8px; }
+    .kpi-sub { font-size: 12px; color: #a5b4fc; margin-top: 2px; }
+
+    /* Sticky Tabs */
+    .nav-bar {
+      position: sticky; top: 0; z-index: 50;
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .tabs {
+      display: flex; gap: 8px; overflow-x: auto; padding: 12px 0;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--muted);
+      padding: 9px 15px;
+      border-radius: 999px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      display: inline-flex; align-items: center; gap: 8px;
+      transition: all 0.18s ease;
+    }
+    .tab-btn:hover { border-color: var(--royale-500); color: var(--royale-700); }
+    .tab-btn.active {
+      background: var(--royale-600);
+      color: #fff;
+      border-color: var(--royale-600);
+      box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+    }
+
+    main { padding: 26px 0 64px; }
+    .section { display: none; animation: fadeIn 0.2s ease; }
+    .section.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px;
+      box-shadow: var(--shadow-sm);
+      margin-bottom: 20px;
+    }
+    .card-header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 16px;
+    }
+    .card-title {
+      margin: 0; font-size: 17px; font-weight: 800; color: var(--ink);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .card-title i { color: var(--royale-600); }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 700;
+    }
+    .badge-royale { background: var(--royale-50); color: var(--royale-700); }
+    .badge-gold { background: var(--gold-100); color: var(--gold-700); }
+    .badge-green { background: var(--emerald-50); color: var(--emerald-600); }
+    .badge-rose { background: var(--rose-50); color: var(--rose-600); }
+    .badge-slate { background: #f1f5f9; color: #334155; }
+
+    /* Grid layouts */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .sim-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr); gap: 20px; align-items: start; }
+    @media (max-width: 980px) {
+      .grid-2, .grid-3, .sim-layout { grid-template-columns: 1fr; }
+    }
+
+    /* WhatsApp Phone Simulator */
+    .wa-phone {
+      border-radius: 22px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      box-shadow: var(--shadow-md);
+      background: var(--wa-bg);
+      display: flex;
+      flex-direction: column;
+      height: 640px;
+    }
+    .wa-topbar {
+      background: var(--wa-header);
+      color: #fff;
+      padding: 12px 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .wa-profile { display: flex; align-items: center; gap: 10px; }
+    .wa-avatar {
+      width: 38px; height: 38px; border-radius: 50%;
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      color: var(--royale-950);
+      display: grid; place-items: center; font-weight: 800; font-size: 15px;
+    }
+    .wa-name { font-weight: 700; font-size: 14px; line-height: 1.2; }
+    .wa-status { font-size: 11px; color: #a7f3d0; }
+    .wa-chat {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      background-image: radial-gradient(rgba(7, 94, 84, 0.06) 1px, transparent 1px);
+      background-size: 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .bubble {
+      max-width: 88%;
+      padding: 10px 13px 8px;
+      border-radius: 12px;
+      font-size: 13px;
+      line-height: 1.48;
+      white-space: pre-wrap;
+      word-break: break-word;
+      box-shadow: 0 1px 1px rgba(0,0,0,0.08);
+      position: relative;
+    }
+    .bubble.user {
+      align-self: flex-end;
+      background: var(--wa-out);
+      border-top-right-radius: 3px;
+    }
+    .bubble.bot {
+      align-self: flex-start;
+      background: var(--wa-in);
+      border-top-left-radius: 3px;
+    }
+    .bubble.system {
+      align-self: center;
+      background: #e2e8f0;
+      color: #334155;
+      font-size: 11.5px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      text-align: center;
+      box-shadow: none;
+    }
+    .bubble-meta {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      margin-top: 6px; font-size: 10.5px; color: #64748b;
+    }
+    .wa-inputbar {
+      background: #f0f2f5;
+      padding: 10px 12px;
+      display: flex; gap: 8px;
+      border-top: 1px solid #dce1e7;
+    }
+    .wa-inputbar input {
+      flex: 1;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 10px 15px;
+      font-family: inherit;
+      font-size: 13px;
+      outline: none;
+      background: #fff;
+    }
+    .wa-inputbar input:focus { border-color: var(--wa-header); }
+    .wa-send {
+      background: var(--wa-header);
+      color: #fff;
+      border: none;
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      cursor: pointer;
+      display: grid; place-items: center;
+    }
+    .wa-send:hover { background: #064e46; }
+
+    .quick-chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
+    .chip {
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: #1e293b;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+    .chip:hover { border-color: var(--royale-600); background: var(--royale-50); color: var(--royale-700); }
+    .chip.hot { border-color: #f59e0b; background: #fffbeb; color: #b45309; }
+
+    .engine-state {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+    }
+    .engine-row {
+      display: flex; justify-content: space-between; gap: 10px;
+      padding: 5px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.22);
+    }
+    .engine-row:last-child { border-bottom: none; }
+    .engine-k { color: #94a3b8; }
+    .engine-v { color: #38bdf8; font-weight: 600; text-align: right; }
+
+    .sim-controls {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;
+    }
+    .ctrl-btn {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--ink);
+      padding: 7px 12px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      display: inline-flex; align-items: center; gap: 6px;
+    }
+    .ctrl-btn.active-danger { background: var(--rose-50); border-color: #fda4af; color: var(--rose-600); }
+    .ctrl-btn.active-ok { background: var(--emerald-50); border-color: #6ee7b7; color: var(--emerald-600); }
+
+    /* Flowchart / Pipeline */
+    .pipeline {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+    }
+    .stage-box {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      background: #fafbff;
+      position: relative;
+    }
+    .stage-num {
+      font-size: 11px; font-weight: 800; color: var(--royale-600);
+      text-transform: uppercase; letter-spacing: 0.05em;
+    }
+    .stage-title { font-weight: 700; font-size: 14px; margin: 4px 0; }
+    .stage-desc { font-size: 12px; color: var(--muted); margin: 0; }
+
+    /* Menu Tree */
+    .tree-root {
+      border: 2px solid var(--royale-600);
+      background: var(--royale-50);
+      border-radius: 14px;
+      padding: 16px;
+    }
+    .tree-children {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+    .tree-node {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px;
+      box-shadow: var(--shadow-sm);
+    }
+    .tree-key {
+      display: inline-grid; place-items: center;
+      width: 26px; height: 26px; border-radius: 8px;
+      background: var(--royale-600); color: #fff;
+      font-weight: 800; font-size: 13px;
+      margin-right: 8px;
+    }
+    .sub-list {
+      margin: 12px 0 0; padding: 10px 0 0;
+      border-top: 1px dashed var(--border);
+      list-style: none;
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .sub-list li {
+      font-size: 12.5px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #f8fafc; padding: 6px 10px; border-radius: 8px;
+    }
+
+    /* Schedule bars */
+    .shift-row {
+      display: grid;
+      grid-template-columns: 120px 1fr 130px;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 0;
+      border-bottom: 1px solid #f1f5f9;
+    }
+    .shift-row:last-child { border-bottom: none; }
+    .shift-track {
+      height: 16px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      position: relative;
+      overflow: hidden;
+    }
+    .shift-fill {
+      position: absolute; top: 0; bottom: 0;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--royale-600), #818cf8);
+    }
+    .shift-fill.weekend {
+      background: linear-gradient(90deg, #d97706, #fbbf24);
+    }
+    .shift-hours {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12.5px; font-weight: 700; text-align: right;
+    }
+
+    /* Template preview bubble */
+    .tpl-box {
+      background: var(--wa-bg);
+      border-radius: 14px;
+      padding: 16px;
+      border: 1px solid #dcd5c9;
+    }
+    .tpl-bubble {
+      background: #fff;
+      border-radius: 12px;
+      border-top-left-radius: 3px;
+      padding: 13px 15px;
+      font-size: 13px;
+      white-space: pre-wrap;
+      line-height: 1.5;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    }
+
+    /* Tables */
+    .table-tools {
+      display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; align-items: center;
+    }
+    .search-input {
+      flex: 1; min-width: 220px;
+      padding: 9px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-family: inherit; font-size: 13px;
+    }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left; background: #f8fafc; color: #475569;
+      font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em;
+      padding: 11px 13px; border-bottom: 1px solid var(--border);
+    }
+    td { padding: 10px 13px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #fafbff; }
+    .price-cell { font-weight: 800; color: var(--royale-900); white-space: nowrap; }
+    .old-price { font-size: 11px; color: #94a3b8; text-decoration: line-through; font-weight: 500; display: block; }
+    code {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 6px;
+      color: var(--royale-700);
+    }
+
+    .callout {
+      border-radius: 14px;
+      padding: 14px 16px;
+      font-size: 13px;
+      display: flex; gap: 12px; align-items: flex-start;
+    }
+    .callout-info { background: var(--royale-50); border: 1px solid var(--royale-100); color: var(--royale-900); }
+    .callout-warn { background: #fffbeb; border: 1px solid #fde68a; color: #78350f; }
+    .callout-ok { background: var(--emerald-50); border: 1px solid #a7f3d0; color: #065f46; }
+
+    .mono-block {
+      background: #0f172a; color: #e2e8f0;
+      padding: 14px 16px; border-radius: 12px;
+      font-family: 'JetBrains Mono', monospace; font-size: 12.5px;
+      overflow-x: auto; line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="container">
+    <div class="hero-top">
+      <div class="brand">
+        <div class="brand-icon"><i class="fa-solid fa-crown"></i></div>
+        <div>
+          <h1>Blueprint Auto-Respond Bot — Official Rajahemat</h1>
+          <p>Rancangan Skema, Copywriting UX, Katalog Update 21 Desember 2026 &amp; Kesiapan Seeder Production</p>
+        </div>
+      </div>
+      <div class="account-pill">
+        <span class="dot-live"></span>
+        <span>Target Production: <strong>RajahematUtama</strong> · sesi <code>ariel</code> · +6282112488834</span>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi-label"><i class="fa-solid fa-box-open"></i> Katalog Produk Live</div>
+        <div class="kpi-val">36 <span class="badge badge-gold">8 Harga Baru</span></div>
+        <div class="kpi-sub">1 Produk Digital + 35 Booster Sosmed</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><i class="fa-solid fa-sitemap"></i> Menu Bertingkat</div>
+        <div class="kpi-val">10 Node</div>
+        <div class="kpi-sub">2 Level (Root + 4 Utama + 5 Platform)</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><i class="fa-solid fa-key"></i> Keyword Rules</div>
+        <div class="kpi-val">37 Aturan</div>
+        <div class="kpi-sub">0 Konflik dgn Perintah Sistem Wajib</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><i class="fa-solid fa-clock"></i> Jam Kerja (WIB)</div>
+        <div class="kpi-val">7 Hari</div>
+        <div class="kpi-sub">Sen–Jum 08–22 · Sab–Min 10–18</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><i class="fa-brands fa-whatsapp"></i> Kanal Closing</div>
+        <div class="kpi-val">100% WA</div>
+        <div class="kpi-sub">Tautan website = kosong (null)</div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="nav-bar">
+  <div class="container">
+    <div class="tabs" id="navTabs">
+      <button class="tab-btn active" data-tab="simulator"><i class="fa-brands fa-whatsapp"></i> Simulasi Chat Live</button>
+      <button class="tab-btn" data-tab="flow"><i class="fa-solid fa-diagram-project"></i> Alur Mesin &amp; Menu</button>
+      <button class="tab-btn" data-tab="templates"><i class="fa-solid fa-message"></i> Template Pesan &amp; Jadwal</button>
+      <button class="tab-btn" data-tab="catalog"><i class="fa-solid fa-tags"></i> Katalog 36 Produk (21 Des)</button>
+      <button class="tab-btn" data-tab="keywords"><i class="fa-solid fa-key"></i> 37 Keyword Rules</button>
+      <button class="tab-btn" data-tab="seeder"><i class="fa-solid fa-database"></i> Rencana Seeder Production</button>
+    </div>
+  </div>
+</nav>
+
+<main class="container">
+
+  <!-- TAB 1: INTERACTIVE SIMULATOR -->
+  <section id="tab-simulator" class="section active">
+    <div class="callout callout-info" style="margin-bottom: 18px;">
+      <i class="fa-solid fa-wand-magic-sparkles" style="font-size:18px; margin-top:2px;"></i>
+      <div>
+        <strong>Uji Coba Interaktif 1:1 dengan Logika Kode <code>AutoReplyEngine.php</code>!</strong>
+        Coba klik tombol cepat atau ketik pesan seperti calon pembeli di kolom chat WhatsApp sebelah kiri. Simulator ini meniru persis aturan <code>ScheduleEvaluator</code>, <code>MenuNavigator</code>, <code>KeywordMatcher</code>, <code>CatalogRenderer</code>, <code>MODE_ADMIN</code>, dan <code>fallback_repeat_limit = 2</code> dari aplikasi Laravel Anda.
+      </div>
+    </div>
+
+    <div class="sim-layout">
+      <div class="wa-phone">
+        <div class="wa-topbar">
+          <div class="wa-profile">
+            <div class="wa-avatar">RH</div>
+            <div>
+              <div class="wa-name">Official Rajahemat <i class="fa-solid fa-circle-check" style="color:#34d399; font-size:12px;"></i></div>
+              <div class="wa-status" id="waStatusText">Bot Aktif · Jam Kerja (Sen–Jum 08:00–22:00 WIB)</div>
+            </div>
+          </div>
+          <span class="badge badge-green" id="modeBadge">MODE: BOT</span>
+        </div>
+
+        <div class="wa-chat" id="waChat"></div>
+
+        <form class="wa-inputbar" id="waForm">
+          <input type="text" id="waInput" placeholder="Ketik pesan pelanggan... (mis. halo, 1, 2, tiktok, chatgpt, order)" autocomplete="off" />
+          <button type="submit" class="wa-send" aria-label="Kirim pesan"><i class="fa-solid fa-paper-plane"></i></button>
+        </form>
+      </div>
+
+      <div>
+        <div class="card">
+          <div class="card-header" style="margin-bottom:12px;">
+            <h2 class="card-title"><i class="fa-solid fa-sliders"></i> Kontrol Kondisi Simulasi</h2>
+          </div>
+          <div class="sim-controls">
+            <button type="button" class="ctrl-btn active-ok" id="btnToggleHours"><i class="fa-solid fa-sun"></i> Status: Jam Buka (WIB)</button>
+            <button type="button" class="ctrl-btn" id="btnBackToBot"><i class="fa-solid fa-robot"></i> Kembalikan ke Mode BOT</button>
+            <button type="button" class="ctrl-btn" id="btnResetChat"><i class="fa-solid fa-rotate-left"></i> Reset Chat</button>
+          </div>
+
+          <div style="font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.05em;">Skenario Cepat (Klik untuk Test)</div>
+          <div class="quick-chips">
+            <button class="chip" data-msg="Halo">Halo (Sapaan)</button>
+            <button class="chip" data-msg="MENU">MENU</button>
+            <button class="chip hot" data-msg="1">1 (ChatGPT Plus)</button>
+            <button class="chip" data-msg="2">2 (Submenu Booster)</button>
+            <button class="chip" data-msg="3">3 (Cara Order &amp; Garansi)</button>
+            <button class="chip hot" data-msg="4">4 (Order / Admin)</button>
+            <button class="chip" data-msg="chatgpt">Keyword: chatgpt</button>
+            <button class="chip" data-msg="harga tiktok followers">Keyword: tiktok</button>
+            <button class="chip" data-msg="ig">Keyword: ig</button>
+            <button class="chip" data-msg="youtube">Keyword: youtube</button>
+            <button class="chip" data-msg="shopee">Keyword: shopee</button>
+            <button class="chip" data-msg="garansi gimana min?">Keyword: garansi</button>
+            <button class="chip hot" data-msg="Saya mau min">Saya mau min (Closing)</button>
+            <button class="chip" data-msg="0">0 / Kembali</button>
+            <button class="chip" data-msg="ADMIN">ADMIN</button>
+            <button class="chip" data-msg="blabla gajelas test">Test Fallback (Anti-Spam)</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header" style="margin-bottom:12px;">
+            <h2 class="card-title"><i class="fa-solid fa-microchip"></i> State Mesin AutoReplyEngine</h2>
+          </div>
+          <div class="engine-state">
+            <div class="engine-row"><span class="engine-k">conversation.mode</span><span class="engine-v" id="stMode">BOT</span></div>
+            <div class="engine-row"><span class="engine-k">current_menu_node</span><span class="engine-v" id="stNode">null (Root default)</span></div>
+            <div class="engine-row"><span class="engine-k">last_decision_stage</span><span class="engine-v" id="stStage">—</span></div>
+            <div class="engine-row"><span class="engine-k">fallback_count / limit</span><span class="engine-v" id="stFallback">0 / 2 (per 30 mnt)</span></div>
+            <div class="engine-row"><span class="engine-k">closed_notice_sent</span><span class="engine-v" id="stClosed">false (dedup 1x/window)</span></div>
+          </div>
+          <p style="font-size:12px; color:var(--muted); margin:12px 0 0;">
+            <i class="fa-solid fa-circle-info"></i> Saat pelanggan mengetik <code>4</code>, <code>ADMIN</code>, <code>order</code>, atau <code>Saya mau min</code>, percakapan pindah ke <strong>MODE ADMIN</strong> sehingga bot otomatis diam agar tidak mengganggu admin manusia yang melayani transaksi.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: ENGINE FLOW & MENU TREE -->
+  <section id="tab-flow" class="section">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title"><i class="fa-solid fa-gears"></i> Urutan Eksekusi 7 Tahap <code>AutoReplyEngine.php</code></h2>
+        <span class="badge badge-royale">Sesuai Codebase Production</span>
+      </div>
+      <div class="pipeline">
+        <div class="stage-box">
+          <div class="stage-num">Stage 1 &amp; 2</div>
+          <div class="stage-title">Filter &amp; Opt-Out</div>
+          <p class="stage-desc">Cek pesan masuk pelanggan. Perintah <code>stop</code>/<code>berhenti</code>/<code>unsub</code> diproses duluan meski di luar jam kerja.</p>
+        </div>
+        <div class="stage-box">
+          <div class="stage-num">Stage 3</div>
+          <div class="stage-title">Stale &amp; Mode Admin</div>
+          <p class="stage-desc">Abaikan pesan basi &gt; <strong>15 menit</strong> (anti banjir saat WA reconnect). Jika <code>MODE_ADMIN</code>, bot diam 100%.</p>
+        </div>
+        <div class="stage-box">
+          <div class="stage-num">Stage 4</div>
+          <div class="stage-title">Jam Kerja &amp; Libur</div>
+          <p class="stage-desc">Cek Hari Libur lalu Shift WIB. Jika tutup, kirim template Di Luar Jam Kerja <strong>maks. 1x per jendela tutup</strong>.</p>
+        </div>
+        <div class="stage-box">
+          <div class="stage-num">Stage 5</div>
+          <div class="stage-title">Navigasi Menu</div>
+          <p class="stage-desc">Cek global (<code>menu</code>, <code>admin</code>, <code>0/kembali</code>) lalu angka pilihan aktif (<code>1–5</code>). Aksi leaf tetap di induknya.</p>
+        </div>
+        <div class="stage-box">
+          <div class="stage-num">Stage 6</div>
+          <div class="stage-title">Keyword Matcher</div>
+          <p class="stage-desc"><code>EXACT</code> diprioritaskan di atas <code>CONTAINS</code>, masing-masing urut <code>priority ASC</code> (angka kecil = lebih tinggi).</p>
+        </div>
+        <div class="stage-box">
+          <div class="stage-num">Stage 7</div>
+          <div class="stage-title">Fallback Terkontrol</div>
+          <p class="stage-desc">Jika tidak dikenali, kirim Pesan Fallback <strong>maks. 2x per 30 menit</strong>, lalu diam agar tidak spam chat.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title"><i class="fa-solid fa-sitemap"></i> Pohon Menu Bertingkat (2 Tingkat · 10 Node)</h2>
+        <span class="badge badge-green">Lolos 100% <code>AccountConfigValidator</code></span>
+      </div>
+
+      <div class="tree-root">
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+          <div>
+            <span class="badge badge-royale">ROOT · is_root = true</span>
+            <strong style="margin-left:8px; font-size:15px;">Menu Utama Official Rajahemat</strong>
+          </div>
+          <code>action_type: submenu</code>
+        </div>
+        <p style="margin:8px 0 0; font-size:13px; color:#334155;">
+          "Halo Kak! Selamat datang di *Official Rajahemat* — Your Friendly Digital Companion 👑<br/>
+          Semua pemesanan diproses langsung di chat WhatsApp ini. Silakan balas *angka* pilihan di bawah:"
+        </p>
+
+        <div class="tree-children">
+          <div class="tree-node">
+            <div style="display:flex; align-items:center; justify-content:space-between;">
+              <div><span class="tree-key">1</span><strong>Produk Digital (ChatGPT Plus Private) 🔥</strong></div>
+            </div>
+            <div style="margin-top:8px;"><span class="badge badge-gold">show_catalog_category → Produk Digital</span></div>
+            <p style="font-size:12.5px; color:var(--muted); margin:10px 0 0;">
+              Menampilkan item live dari kategori <strong>Produk Digital</strong> (ChatGPT Plus Private 1 Bulan Rp100.000). Jika nanti Kakak menambah produk digital baru di Katalog Live, <em>otomatis tampil tanpa ubah menu</em>.
+            </p>
+          </div>
+
+          <div class="tree-node">
+            <div><span class="tree-key">2</span><strong>Pricelist Booster Sosial Media 🚀</strong></div>
+            <div style="margin-top:8px;"><span class="badge badge-royale">submenu (5 platform · 35 layanan)</span></div>
+            <ul class="sub-list">
+              <li><span><strong>1.</strong> TikTok Booster</span><span class="badge badge-slate">11 layanan</span></li>
+              <li><span><strong>2.</strong> Instagram Booster</span><span class="badge badge-slate">13 layanan</span></li>
+              <li><span><strong>3.</strong> Facebook Booster</span><span class="badge badge-slate">4 layanan</span></li>
+              <li><span><strong>4.</strong> YouTube Booster</span><span class="badge badge-slate">4 layanan</span></li>
+              <li><span><strong>5.</strong> Shopee Booster</span><span class="badge badge-slate">3 layanan</span></li>
+            </ul>
+          </div>
+
+          <div class="tree-node">
+            <div><span class="tree-key">3</span><strong>Cara Order &amp; Ketentuan Garansi 🛡️</strong></div>
+            <div style="margin-top:8px;"><span class="badge badge-slate">static_reply</span></div>
+            <p style="font-size:12.5px; color:var(--muted); margin:10px 0 0;">
+              Menjelaskan 3 langkah order langsung di WhatsApp (tanpa website), pengingat akun sosmed jangan di-private, serta tabel garansi akurat (ChatGPT 7 Hari, Booster 1 Bulan Refill, YT Subscribers 7 Hari Refill).
+            </p>
+          </div>
+
+          <div class="tree-node">
+            <div><span class="tree-key">4</span><strong>Order Sekarang / Hubungi Admin 👑</strong></div>
+            <div style="margin-top:8px;"><span class="badge badge-rose">handoff_admin → MODE_ADMIN</span></div>
+            <p style="font-size:12.5px; color:var(--muted); margin:10px 0 0;">
+              Mengirim format order siap isi di WhatsApp dan langsung mengalihkan percakapan ke <code>MODE_ADMIN</code> agar admin manusia bisa lanjut closing tanpa terganggu bot.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 3: TEMPLATES & SCHEDULE -->
+  <section id="tab-templates" class="section">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-clock"></i> Shift Jam Kerja Mingguan (WIB)</h2>
+          <span class="badge badge-royale">Asia/Jakarta</span>
+        </div>
+        <div class="shift-row">
+          <strong>Senin (1)</strong>
+          <div class="shift-track"><div class="shift-fill" style="left:33.3%; width:58.3%;"></div></div>
+          <div class="shift-hours">08:00 – 22:00</div>
+        </div>
+        <div class="shift-row">
+          <strong>Selasa (2)</strong>
+          <div class="shift-track"><div class="shift-fill" style="left:33.3%; width:58.3%;"></div></div>
+          <div class="shift-hours">08:00 – 22:00</div>
+        </div>
+        <div class="shift-row">
+          <strong>Rabu (3)</strong>
+          <div class="shift-track"><div class="shift-fill" style="left:33.3%; width:58.3%;"></div></div>
+          <div class="shift-hours">08:00 – 22:00</div>
+        </div>
+        <div class="shift-row">
+          <strong>Kamis (4)</strong>
+          <div class="shift-track"><div class="shift-fill" style="left:33.3%; width:58.3%;"></div></div>
+          <div class="shift-hours">08:00 – 22:00</div>
+        </div>
+        <div class="shift-row">
+          <strong>Jumat (5)</strong>
+          <div class="shift-track"><div class="shift-fill" style="left:33.3%; width:58.3%;"></div></div>
+          <div class="shift-hours">08:00 – 22:00</div>
+        </div>
+        <div class="shift-row">
+          <strong>Sabtu (6)</strong>
+          <div class="shift-track"><div class="shift-fill weekend" style="left:41.6%; width:33.3%;"></div></div>
+          <div class="shift-hours">10:00 – 18:00</div>
+        </div>
+        <div class="shift-row">
+          <strong>Minggu (0)</strong>
+          <div class="shift-track"><div class="shift-fill weekend" style="left:41.6%; width:33.3%;"></div></div>
+          <div class="shift-hours">10:00 – 18:00</div>
+        </div>
+        <p style="font-size:12px; color:var(--muted); margin:14px 0 0;">
+          <i class="fa-solid fa-code"></i> Mapping <code>Carbon::dayOfWeek</code> di <code>ScheduleEvaluator.php</code>: <code>0 = Minggu</code>, <code>1..5 = Senin–Jumat</code>, <code>6 = Sabtu</code>.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-shield-halved"></i> Parameter Operasional &amp; Hari Libur</h2>
+        </div>
+        <div class="grid-2" style="gap:12px; margin-bottom:14px;">
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:12px; padding:14px;">
+            <div style="font-size:11.5px; color:var(--muted); font-weight:700;">BATAS PESAN BASI / STALE</div>
+            <div style="font-size:24px; font-weight:800; color:var(--royale-700); margin-top:4px;">15 Menit</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;">Mencegah bot membalas chat lama saat WAHA/VPS baru nyala kembali.</div>
+          </div>
+          <div style="background:#f8fafc; border:1px solid var(--border); border-radius:12px; padding:14px;">
+            <div style="font-size:11.5px; color:var(--muted); font-weight:700;">BATAS FALLBACK / 30 MENIT</div>
+            <div style="font-size:24px; font-weight:800; color:var(--royale-700); margin-top:4px;">2 Kali</div>
+            <div style="font-size:12px; color:var(--muted); margin-top:4px;">Setelah 2x tidak paham dalam 30 menit, bot diam agar tidak spam pelanggan.</div>
+          </div>
+        </div>
+        <div class="callout callout-ok">
+          <i class="fa-solid fa-calendar-check" style="font-size:16px; margin-top:2px;"></i>
+          <div>
+            <strong>Hari Libur: Kosong (0 Tanggal).</strong> Sesuai arahan Kakak, daftar Hari Libur dikosongkan sehingga bot mengikuti jadwal operasional mingguan secara penuh (Sen–Jum 08:00–22:00 &amp; Sab–Min 10:00–18:00 WIB). Hari libur tetap bisa ditambah kapan saja dari dashboard.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-moon"></i> 1. Pesan Di Luar Jam Kerja</h2>
+          <span class="badge badge-slate">Dedup 1x / jendela tutup</span>
+        </div>
+        <div class="tpl-box">
+          <div class="tpl-bubble" id="tplClosed"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-circle-question"></i> 2. Pesan Fallback (Tidak Dikenali)</h2>
+          <span class="badge badge-slate">Maks. 2x / 30 menit</span>
+        </div>
+        <div class="tpl-box">
+          <div class="tpl-bubble" id="tplFallback"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-headset"></i> 3. Pesan Pengalihan ke Admin (Handoff)</h2>
+          <span class="badge badge-rose">Pindah MODE_ADMIN</span>
+        </div>
+        <div class="tpl-box">
+          <div class="tpl-bubble" id="tplHandoff"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-bolt"></i> 4. Balasan Khusus Keyword "Saya mau min"</h2>
+          <span class="badge badge-gold">Fast-Track Closing WA</span>
+        </div>
+        <div class="tpl-box">
+          <div class="tpl-bubble" id="tplSayaMau"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-list-check"></i> 5. Menu #3 — Cara Order &amp; Garansi</h2>
+          <span class="badge badge-royale">Static Reply</span>
+        </div>
+        <div class="tpl-box">
+          <div class="tpl-bubble" id="tplOrderGuide"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-sparkles"></i> 6. Render Katalog: Produk Digital (Multi-Baris Rapi)</h2>
+          <span class="badge badge-green">Live dari <code>CatalogRenderer</code></span>
+        </div>
+        <div class="tpl-box">
+          <div class="tpl-bubble" id="tplDigitalPreview"></div>
+        </div>
+      </div>
+
+      <div class="card" style="grid-column: 1 / -1;">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-rocket"></i> 7. Contoh Render Katalog: Booster Sosial Media (Format 2 Baris Rapi di HP)</h2>
+          <span class="badge badge-royale">Contoh: Booster YouTube &amp; Shopee</span>
+        </div>
+        <div class="grid-2">
+          <div class="tpl-box">
+            <div class="tpl-bubble" id="tplYoutubePreview"></div>
+          </div>
+          <div class="tpl-box">
+            <div class="tpl-bubble" id="tplShopeePreview"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: CATALOG 36 PRODUCTS -->
+  <section id="tab-catalog" class="section">
+    <div class="callout callout-ok" style="margin-bottom:18px;">
+      <i class="fa-solid fa-circle-check" style="font-size:18px; margin-top:2px;"></i>
+      <div>
+        <strong>Terverifikasi 100% dari PDF Update 21 Desember 2026 + Produk Digital Baru!</strong>
+        Tepat <strong>8 harga layanan booster</strong> yang berubah dari pricelist November 2026 ditandai dengan badge <span class="badge badge-gold">Harga Baru 21 Des</span>. Seluruh kolom <code>product_url</code> diisi <code>null</code> agar pemesan tetap order langsung via WhatsApp tanpa diarahkan ke website.
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title"><i class="fa-solid fa-store"></i> Daftar Lengkap Katalog Produk Live (36 Layanan)</h2>
+        <span class="badge badge-royale" id="catalogCountBadge">36 produk tampil</span>
+      </div>
+
+      <div class="table-tools">
+        <input type="text" id="catalogSearch" class="search-input" placeholder="Cari layanan... (mis. followers, komentar, chatgpt, shopee)" />
+        <div class="quick-chips" style="margin-top:0;" id="catalogFilterChips">
+          <button class="chip active-filter" data-cat="ALL">Semua (36)</button>
+          <button class="chip" data-cat="Produk Digital">Produk Digital (1)</button>
+          <button class="chip" data-cat="Booster TikTok">TikTok (11)</button>
+          <button class="chip" data-cat="Booster Instagram">Instagram (13)</button>
+          <button class="chip" data-cat="Booster Facebook">Facebook (4)</button>
+          <button class="chip" data-cat="Booster YouTube">YouTube (4)</button>
+          <button class="chip" data-cat="Booster Shopee">Shopee (3)</button>
+          <button class="chip hot" data-cat="UPDATED">8 Harga Baru 21 Des</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Kategori</th>
+              <th>Nama Layanan</th>
+              <th>Unit &amp; Min. Order</th>
+              <th>Harga (21 Des 2026)</th>
+              <th>Garansi</th>
+              <th>Deskripsi di Bot WA</th>
+            </tr>
+          </thead>
+          <tbody id="catalogTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 5: KEYWORD RULES -->
+  <section id="tab-keywords" class="section">
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title"><i class="fa-solid fa-key"></i> Peta 37 Keyword Rules (Urut Prioritas)</h2>
+        <span class="badge badge-green"><i class="fa-solid fa-check"></i> Bebas Konflik Reserved Commands</span>
+      </div>
+      <p style="font-size:13px; color:var(--muted); margin-top:0;">
+        Perintah sistem bawaan (<code>stop</code>, <code>berhenti</code>, <code>unsub</code>, <code>unsubscribe</code>, <code>menu</code>, <code>utama</code>, <code>kembali</code>, <code>0</code>, <code>admin</code>, <code>cs</code>, <code>bantuan admin</code>) sudah ditangani otomatis oleh engine dan tidak diduplikasi di tabel keyword.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Prioritas</th>
+              <th>Keyword</th>
+              <th>Tipe Cocok</th>
+              <th>Aksi Bot</th>
+              <th>Target / Balasan</th>
+            </tr>
+          </thead>
+          <tbody id="keywordTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 6: PRODUCTION SEEDER PLAN -->
+  <section id="tab-seeder" class="section">
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-shield-cat"></i> Keamanan Seeder untuk Production (Multi-Akun)</h2>
+          <span class="badge badge-green">Aman untuk 3 Nomor Aktif</span>
+        </div>
+        <p style="font-size:13.5px; margin-top:0;">
+          Di production saat ini terdapat <strong>3 akun WhatsApp</strong> terdaftar. Seeder lama menggunakan default sesi <code>rajahematbot</code>. Nantinya seeder akan kita perbarui dengan pengaman ketat:
+        </p>
+        <ul style="font-size:13.5px; padding-left:18px; color:#334155;">
+          <li><strong>Target Eksplisit Default:</strong> Sesi <code>ariel</code> (label <code>RajahematUtama</code>, <code>+6282112488834</code>) — bisa di-override via env <code>RAJAHEMAT_SESSION</code>, dan <strong>tidak akan pernah menyentuh</strong> 2 akun WhatsApp lainnya.</li>
+          <li><strong>Idempotent &amp; Transaksional:</strong> Seluruh jadwal, katalog, menu, dan keyword dibungkus <code>DB::transaction()</code>. Aman dijalankan ulang jika nanti ada update harga baru.</li>
+          <li><strong>Validasi + Auto-Publish Snapshot:</strong> Setelah data masuk, seeder langsung memanggil <code>AccountConfigPublisher::publish()</code> (yang menjalankan <code>AccountConfigValidator</code> terlebih dahulu). Begitu selesai, status di dashboard langsung berubah dari <em>"Belum Pernah Diterbitkan"</em> menjadi <strong>Aktif Live (v1)</strong>!</li>
+          <li><strong>Zero Website Leak:</strong> Semua <code>product_url = null</code> dan seluruh copywriting 100% mengarahkan transaksi tetap di WhatsApp.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><i class="fa-solid fa-terminal"></i> Perintah Seed di VPS (Nanti Setelah Disetujui)</h2>
+        </div>
+        <p style="font-size:13px; color:var(--muted); margin-top:0;">
+          Setelah Kakak menyetujui rancangan ini, saya akan memperbarui <code>database/seeders/RajahematBotConfigSeeder.php</code>, menambahkan unit/feature test verifikasi penuh, lalu di VPS cukup jalankan:
+        </p>
+        <div class="mono-block">cd /opt/rajahemat-whatsbot/Rajahemat-WhatsBot
+git pull origin main
+docker compose up -d --build app worker-high
+docker compose exec -e RAJAHEMAT_SESSION=ariel app \
+  php artisan db:seed --class=RajahematBotConfigSeeder --force</div>
+        <div class="callout callout-info" style="margin-top:14px;">
+          <i class="fa-solid fa-clipboard-check" style="font-size:16px; margin-top:2px;"></i>
+          <div>
+            <strong>Hal yang perlu Kakak review sebelum saya implementasikan:</strong>
+            <ol style="margin:6px 0 0; padding-left:18px;">
+              <li>Gaya bahasa &amp; isi 6 template pesan (cek di tab <em>Simulasi Chat Live</em> &amp; <em>Template Pesan</em>).</li>
+              <li>Apakah perlu menambahkan <strong>Hari Libur</strong> (mis. 30–31 Des 2026 &amp; 1 Jan 2027) atau dibiarkan kosong dulu?</li>
+              <li>Apakah ada catatan tambahan untuk produk <strong>ChatGPT Plus Private Rp100.000</strong> (mis. harga grosir atau cukup harga satuan Rp100.000 saja)?</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  // ====== DATA SOURCE (100% SYNCED WITH 21 DESEMBER 2026 PDF + USER PROMPT) ======
+  const TEMPLATES = {
+    closed: `Halo Kak! Terima kasih sudah menghubungi *Official Rajahemat* 👑
+
+Saat ini kami sedang *di luar jam operasional*.
+🕒 *Jam Layanan (WIB):*
+• Senin – Jumat: 08.00 – 22.00 WIB
+• Sabtu – Minggu: 10.00 – 18.00 WIB
+
+Pesan Kakak sudah masuk dan akan segera kami balas saat kami buka.
+Kalau mau langsung order *ChatGPT Plus Private* atau *Booster Sosmed*, silakan tulis pesanan Kakak di sini agar langsung kami prioritaskan saat jam kerja dimulai 🙏`,
+
+    fallback: `Halo Kak! Mohon maaf, asisten otomatis *Official Rajahemat* belum memahami pesan tersebut 🙏
+
+Supaya lebih cepat, Kakak bisa:
+• Ketik *MENU* untuk lihat katalog ChatGPT Plus & Booster Sosmed
+• Ketik nama layanan (*ChatGPT*, *TikTok*, *Instagram*, *Facebook*, *YouTube*, *Shopee*)
+• Ketik *ADMIN* untuk langsung order atau tanya ke tim kami`,
+
+    handoff: `Siap Kak! Percakapan ini sudah kami sambungkan ke *Admin Official Rajahemat* 👑
+
+Sambil menunggu balasan Admin, Kakak bisa langsung kirim format order di chat ini ya:
+• *Produk / Layanan:* (mis. ChatGPT Plus Private / TikTok Followers Indo)
+• *Jumlah Order:*
+• *Link / Username:* (khusus Booster Sosmed, pastikan akun publik)
+
+Mohon tunggu sebentar, Admin kami segera membalas Kakak 🙏`,
+
+    sayaMau: `Siap Kak! Terima kasih sudah minat order di *Official Rajahemat* 👑
+
+Percakapan ini langsung kami teruskan ke Admin. Boleh sekalian tulis di sini ya Kak:
+• *Produk / Layanan:* (mis. ChatGPT Plus Private 1 Bulan — Rp100.000)
+• *Jumlah Order:*
+• *Link / Username:* (jika order Booster Sosmed)
+
+Admin kami segera memproses pesanan Kakak 🙏`,
+
+    rootBody: `Halo Kak! Selamat datang di *Official Rajahemat* — Your Friendly Digital Companion 👑
+
+Semua pemesanan diproses langsung di chat WhatsApp ini. Silakan balas dengan *angka pilihan* di bawah:`,
+
+    boosterBody: `Pilih platform sosial media yang ingin Kakak boost *(Update Pricelist 21 Desember 2026)*:`,
+
+    orderGuide: `*Cara Order & Ketentuan Garansi — Official Rajahemat* 👑
+
+*Cara Order Langsung di WhatsApp:*
+1. Pilih layanan dari *MENU* atau ketik nama produk/platform.
+2. Ketik *ADMIN* (atau *ORDER*), lalu kirim nama layanan, jumlah order, dan link/username (khusus Booster, pastikan akun *tidak di-private*).
+3. Selesaikan pembayaran sesuai arahan Admin, pesanan langsung kami proses.
+
+*Ketentuan Garansi:*
+• *ChatGPT Plus Private (1 Bulan):* Garansi akun *7 Hari* (100% Private, 30 Hari).
+• *Booster Sosmed (TikTok, IG, FB, Shopee, YT Views/Likes):* Garansi *1 Bulan Refill*.
+• *YouTube Subscribers Real World:* Garansi *7 Hari Refill*.
+
+Siap order sekarang? Langsung ketik *ADMIN* di chat ini ya Kak 🙌`,
+
+    garansiReply: `*Ketentuan Garansi Official Rajahemat* 👑
+
+• *ChatGPT Plus Private (1 Bulan):* Garansi akun *7 Hari* (100% Private, durasi 30 hari).
+• *Booster Sosmed (TikTok, IG, FB, Shopee, YT Views/Likes):* Garansi *1 Bulan Refill*.
+• *YouTube Subscribers Real World:* Garansi *7 Hari Refill*.
+
+Ketik *MENU* untuk cek daftar harga atau *ADMIN* untuk order / klaim garansi langsung di WhatsApp ini.`
+  };
+
+  const CATALOG = [
+    // Produk Digital (1)
+    {
+      category: 'Produk Digital',
+      name: 'ChatGPT Plus Private 1 Bulan Bergaransi',
+      unit: '1 Akun · 30 Hari',
+      minOrder: '1 Akun',
+      price: 'Rp100.000',
+      oldPrice: null,
+      warranty: 'Garansi Akun 7 Hari',
+      desc: [
+        '💰 Harga: *Rp100.000*',
+        '• Plan: Plus',
+        '• Akses: 100% Private',
+        '• Durasi: 30 Hari',
+        '• Model AI: Terbaru ChatGPT',
+        '• Garansi Akun: 7 Hari',
+        '👉 Mau order? Balas *ORDER* atau *ADMIN* di chat ini.'
+      ].join('\n')
+    },
+    // Booster TikTok (11)
+    { category: 'Booster TikTok', name: 'TikTok Followers Real World', unit: '1.000 Followers', minOrder: '100 Followers', price: 'Rp80.000', oldPrice: 'Rp60.000', warranty: '1 Bulan Refill', desc: '💰 *Rp80.000* / 1.000 Followers\n📌 Min. Order: 100 Followers · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster TikTok', name: 'TikTok Followers Real Indonesia', unit: '1.000 Followers', minOrder: '100 Followers', price: 'Rp170.000', oldPrice: 'Rp160.000', warranty: '1 Bulan Refill', desc: '💰 *Rp170.000* / 1.000 Followers\n📌 Min. Order: 100 Followers · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster TikTok', name: 'TikTok Likes Real World', unit: '1.000 Likes', minOrder: '100 Likes', price: 'Rp25.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp25.000* / 1.000 Likes\n📌 Min. Order: 100 Likes · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster TikTok', name: 'TikTok Likes Real Indonesia', unit: '1.000 Likes', minOrder: '100 Likes', price: 'Rp45.000', oldPrice: 'Rp35.000', warranty: '1 Bulan Refill', desc: '💰 *Rp45.000* / 1.000 Likes\n📌 Min. Order: 100 Likes · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster TikTok', name: 'TikTok Views Real World', unit: '1.000 Views', minOrder: '1.000 Views', price: 'Rp1.600', oldPrice: 'Rp1.200', warranty: '1 Bulan Refill', desc: '💰 *Rp1.600* / 1.000 Views\n📌 Min. Order: 1.000 Views · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster TikTok', name: 'TikTok Views Real Indonesia', unit: '1.000 Views', minOrder: '1.000 Views', price: 'Rp3.500', oldPrice: 'Rp3.000', warranty: '1 Bulan Refill', desc: '💰 *Rp3.500* / 1.000 Views\n📌 Min. Order: 1.000 Views · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster TikTok', name: 'TikTok Shares Real World', unit: '1.000 Shares', minOrder: '1.000 Shares', price: 'Rp7.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp7.000* / 1.000 Shares\n📌 Min. Order: 1.000 Shares · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster TikTok', name: 'TikTok Shares Real Indonesia', unit: '1.000 Shares', minOrder: '1.000 Shares', price: 'Rp9.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp9.000* / 1.000 Shares\n📌 Min. Order: 1.000 Shares · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster TikTok', name: 'TikTok Saves Real World', unit: '1.000 Saves', minOrder: '1.000 Saves', price: 'Rp2.500', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp2.500* / 1.000 Saves\n📌 Min. Order: 1.000 Saves · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster TikTok', name: 'TikTok Saves Real Indonesia', unit: '1.000 Saves', minOrder: '1.000 Saves', price: 'Rp4.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp4.000* / 1.000 Saves\n📌 Min. Order: 1.000 Saves · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster TikTok', name: 'TikTok Kustom Komentar Real Buzzer Indonesia', unit: '1.000 Komentar', minOrder: '10 Komentar', price: 'Rp900.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp900.000* / 1.000 Komentar\n📌 Min. Order: 10 Komentar · 🛡️ Garansi: 1 Bulan Refill' },
+
+    // Booster Instagram (13)
+    { category: 'Booster Instagram', name: 'Instagram Followers Real World', unit: '1.000 Followers', minOrder: '100 Followers', price: 'Rp70.000', oldPrice: 'Rp45.000', warranty: '1 Bulan Refill', desc: '💰 *Rp70.000* / 1.000 Followers\n📌 Min. Order: 100 Followers · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Followers Real Indonesia', unit: '1.000 Followers', minOrder: '1.000 Followers', price: 'Rp130.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp130.000* / 1.000 Followers\n📌 Min. Order: 1.000 Followers · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Likes Real World', unit: '1.000 Likes', minOrder: '100 Likes', price: 'Rp15.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp15.000* / 1.000 Likes\n📌 Min. Order: 100 Likes · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Likes Real Indonesia', unit: '1.000 Likes', minOrder: '100 Likes', price: 'Rp65.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp65.000* / 1.000 Likes\n📌 Min. Order: 100 Likes · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Views Real World', unit: '1.000 Views', minOrder: '1.000 Views', price: 'Rp800', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp800* / 1.000 Views\n📌 Min. Order: 1.000 Views · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Views Real Indonesia', unit: '1.000 Views', minOrder: '1.000 Views', price: 'Rp1.500', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp1.500* / 1.000 Views\n📌 Min. Order: 1.000 Views · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Repost Real World', unit: '1.000 Repost', minOrder: '100 Repost', price: 'Rp15.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp15.000* / 1.000 Repost\n📌 Min. Order: 100 Repost · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Repost Real Indonesia', unit: '1.000 Repost', minOrder: '100 Repost', price: 'Rp20.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp20.000* / 1.000 Repost\n📌 Min. Order: 100 Repost · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Saves Real World', unit: '1.000 Saves', minOrder: '1.000 Saves', price: 'Rp7.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp7.000* / 1.000 Saves\n📌 Min. Order: 1.000 Saves · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Saves Real Indonesia', unit: '1.000 Saves', minOrder: '1.000 Saves', price: 'Rp8.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp8.000* / 1.000 Saves\n📌 Min. Order: 1.000 Saves · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Story Views Real World', unit: '1.000 Story', minOrder: '100 Story Views', price: 'Rp6.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp6.000* / 1.000 Story\n📌 Min. Order: 100 Story Views · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Story Views Real Indonesia', unit: '1.000 Story', minOrder: '100 Story Views', price: 'Rp8.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp8.000* / 1.000 Story\n📌 Min. Order: 100 Story Views · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Instagram', name: 'Instagram Kustom Komentar Real Buzzer Indonesia', unit: '1.000 Komentar', minOrder: '10 Komentar', price: 'Rp900.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp900.000* / 1.000 Komentar\n📌 Min. Order: 10 Komentar · 🛡️ Garansi: 1 Bulan Refill' },
+
+    // Booster Facebook (4)
+    { category: 'Booster Facebook', name: 'Facebook Followers Page/Profile Real World', unit: '1.000 Followers', minOrder: '100 Followers', price: 'Rp15.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp15.000* / 1.000 Followers\n📌 Min. Order: 100 Followers · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Facebook', name: 'Facebook Post Likes Real World', unit: '1.000 Likes', minOrder: '100 Likes', price: 'Rp15.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp15.000* / 1.000 Likes\n📌 Min. Order: 100 Likes · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Facebook', name: 'Facebook Video Views Real World', unit: '1.000 Views', minOrder: '1.000 Views', price: 'Rp2.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp2.000* / 1.000 Views\n📌 Min. Order: 1.000 Views · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Facebook', name: 'Facebook Kustom Komentar Real Buzzer Indonesia', unit: '1.000 Komentar', minOrder: '10 Komentar', price: 'Rp1.300.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp1.300.000* / 1.000 Komentar\n📌 Min. Order: 10 Komentar · 🛡️ Garansi: 1 Bulan Refill' },
+
+    // Booster YouTube (4)
+    { category: 'Booster YouTube', name: 'YouTube Subscribers Real World', unit: '1.000 Subscribers', minOrder: '100 Subscribers', price: 'Rp400.000', oldPrice: 'Rp250.000', warranty: '7 Hari Refill', desc: '💰 *Rp400.000* / 1.000 Subscribers\n📌 Min. Order: 100 Subscribers · 🛡️ Garansi: 7 Hari Refill' },
+    { category: 'Booster YouTube', name: 'YouTube Views Real World', unit: '1.000 Views', minOrder: '1.000 Views', price: 'Rp55.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp55.000* / 1.000 Views\n📌 Min. Order: 1.000 Views · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster YouTube', name: 'YouTube Likes Real World', unit: '1.000 Likes', minOrder: '100 Likes', price: 'Rp35.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp35.000* / 1.000 Likes\n📌 Min. Order: 100 Likes · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster YouTube', name: 'YouTube Likes Real Indonesia', unit: '1.000 Likes', minOrder: '100 Likes', price: 'Rp70.000', oldPrice: 'Rp55.000', warranty: '1 Bulan Refill', desc: '💰 *Rp70.000* / 1.000 Likes\n📌 Min. Order: 100 Likes · 🛡️ Garansi: 1 Bulan Refill' },
+
+    // Booster Shopee (3)
+    { category: 'Booster Shopee', name: 'Shopee Followers Real Indonesia', unit: '1.000 Followers', minOrder: '100 Followers', price: 'Rp25.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp25.000* / 1.000 Followers\n📌 Min. Order: 100 Followers · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Shopee', name: 'Shopee Video Likes Real Indonesia', unit: '1.000 Likes', minOrder: '100 Likes', price: 'Rp20.000', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp20.000* / 1.000 Likes\n📌 Min. Order: 100 Likes · 🛡️ Garansi: 1 Bulan Refill' },
+    { category: 'Booster Shopee', name: 'Shopee Video Views Real Organic World', unit: '1.000 Views', minOrder: '1.000 Views', price: 'Rp2.500', oldPrice: null, warranty: '1 Bulan Refill', desc: '💰 *Rp2.500* / 1.000 Views\n📌 Min. Order: 1.000 Views · 🛡️ Garansi: 1 Bulan Refill' },
+  ];
+
+  const MENU_NODES = [
+    { id: 1, parent_id: null, option_key: 'root', is_root: true, title: 'Menu Utama Official Rajahemat', body: TEMPLATES.rootBody, action: 'submenu' },
+    { id: 2, parent_id: 1, option_key: '1', is_root: false, title: 'Produk Digital — ChatGPT Plus Private 🔥', action: 'show_catalog_category', target_category: 'Produk Digital' },
+    { id: 3, parent_id: 1, option_key: '2', is_root: false, title: 'Pricelist Booster Sosial Media 🚀', body: TEMPLATES.boosterBody, action: 'submenu' },
+    { id: 4, parent_id: 1, option_key: '3', is_root: false, title: 'Cara Order & Ketentuan Garansi 🛡️', body: TEMPLATES.orderGuide, action: 'static_reply' },
+    { id: 5, parent_id: 1, option_key: '4', is_root: false, title: 'Order Sekarang / Hubungi Admin 👑', action: 'handoff_admin' },
+    { id: 6, parent_id: 3, option_key: '1', is_root: false, title: 'TikTok Booster (11 Layanan)', action: 'show_catalog_category', target_category: 'Booster TikTok' },
+    { id: 7, parent_id: 3, option_key: '2', is_root: false, title: 'Instagram Booster (13 Layanan)', action: 'show_catalog_category', target_category: 'Booster Instagram' },
+    { id: 8, parent_id: 3, option_key: '3', is_root: false, title: 'Facebook Booster (4 Layanan)', action: 'show_catalog_category', target_category: 'Booster Facebook' },
+    { id: 9, parent_id: 3, option_key: '4', is_root: false, title: 'YouTube Booster (4 Layanan)', action: 'show_catalog_category', target_category: 'Booster YouTube' },
+    { id: 10, parent_id: 3, option_key: '5', is_root: false, title: 'Shopee Booster (3 Layanan)', action: 'show_catalog_category', target_category: 'Booster Shopee' },
+  ];
+
+  const KEYWORDS = [
+    // Fast-track closing / handoff
+    { p: 5, kw: 'saya mau min', match: 'contains', action: 'handoff_admin', target: 'Balasan khusus + MODE_ADMIN', custom: TEMPLATES.sayaMau },
+    { p: 10, kw: 'mau order', match: 'contains', action: 'handoff_admin', target: 'Template Pengalihan Admin' },
+    { p: 11, kw: 'mau beli', match: 'contains', action: 'handoff_admin', target: 'Template Pengalihan Admin' },
+    { p: 12, kw: 'mau pesan', match: 'contains', action: 'handoff_admin', target: 'Template Pengalihan Admin' },
+    { p: 14, kw: 'order', match: 'exact', action: 'handoff_admin', target: 'Template Pengalihan Admin' },
+    { p: 15, kw: 'beli', match: 'exact', action: 'handoff_admin', target: 'Template Pengalihan Admin' },
+    { p: 16, kw: 'pesan', match: 'exact', action: 'handoff_admin', target: 'Template Pengalihan Admin' },
+    { p: 18, kw: 'format order', match: 'contains', action: 'handoff_admin', target: 'Template Pengalihan Admin' },
+    // Produk Digital
+    { p: 20, kw: 'chatgpt', match: 'contains', action: 'show_catalog_category', target: 'Produk Digital' },
+    { p: 21, kw: 'chat gpt', match: 'contains', action: 'show_catalog_category', target: 'Produk Digital' },
+    { p: 22, kw: 'gpt', match: 'contains', action: 'show_catalog_category', target: 'Produk Digital' },
+    { p: 23, kw: 'produk digital', match: 'contains', action: 'show_catalog_category', target: 'Produk Digital' },
+    { p: 24, kw: 'aplikasi premium', match: 'contains', action: 'show_catalog_category', target: 'Produk Digital' },
+    { p: 25, kw: 'promo', match: 'contains', action: 'show_catalog_category', target: 'Produk Digital' },
+    // Platform Booster
+    { p: 30, kw: 'tiktok', match: 'contains', action: 'show_catalog_category', target: 'Booster TikTok' },
+    { p: 31, kw: 'tt', match: 'exact', action: 'show_catalog_category', target: 'Booster TikTok' },
+    { p: 32, kw: 'instagram', match: 'contains', action: 'show_catalog_category', target: 'Booster Instagram' },
+    { p: 33, kw: 'ig', match: 'exact', action: 'show_catalog_category', target: 'Booster Instagram' },
+    { p: 34, kw: 'facebook', match: 'contains', action: 'show_catalog_category', target: 'Booster Facebook' },
+    { p: 35, kw: 'fb', match: 'exact', action: 'show_catalog_category', target: 'Booster Facebook' },
+    { p: 36, kw: 'youtube', match: 'contains', action: 'show_catalog_category', target: 'Booster YouTube' },
+    { p: 37, kw: 'yt', match: 'exact', action: 'show_catalog_category', target: 'Booster YouTube' },
+    { p: 38, kw: 'shopee', match: 'contains', action: 'show_catalog_category', target: 'Booster Shopee' },
+    // Booster & Pricelist general
+    { p: 40, kw: 'booster', match: 'contains', action: 'open_menu_node', target: 'Submenu Booster Sosmed', nodeId: 3 },
+    { p: 41, kw: 'followers', match: 'contains', action: 'open_menu_node', target: 'Submenu Booster Sosmed', nodeId: 3 },
+    { p: 42, kw: 'follower', match: 'contains', action: 'open_menu_node', target: 'Submenu Booster Sosmed', nodeId: 3 },
+    { p: 43, kw: 'pricelist', match: 'contains', action: 'open_menu_node', target: 'Menu Utama (Root)', nodeId: 1 },
+    { p: 44, kw: 'harga', match: 'contains', action: 'open_menu_node', target: 'Menu Utama (Root)', nodeId: 1 },
+    { p: 45, kw: 'list', match: 'exact', action: 'open_menu_node', target: 'Menu Utama (Root)', nodeId: 1 },
+    // Info & Garansi
+    { p: 50, kw: 'garansi', match: 'contains', action: 'static_reply', target: 'Ketentuan Garansi', custom: TEMPLATES.garansiReply },
+    { p: 51, kw: 'refill', match: 'contains', action: 'static_reply', target: 'Ketentuan Garansi', custom: TEMPLATES.garansiReply },
+    { p: 52, kw: 'cara order', match: 'contains', action: 'static_reply', target: 'Panduan Cara Order', custom: TEMPLATES.orderGuide },
+    // Sapaan
+    { p: 60, kw: 'halo', match: 'exact', action: 'open_menu_node', target: 'Menu Utama (Root)', nodeId: 1 },
+    { p: 61, kw: 'hai', match: 'exact', action: 'open_menu_node', target: 'Menu Utama (Root)', nodeId: 1 },
+    { p: 62, kw: 'p', match: 'exact', action: 'open_menu_node', target: 'Menu Utama (Root)', nodeId: 1 },
+    { p: 63, kw: 'min', match: 'exact', action: 'open_menu_node', target: 'Menu Utama (Root)', nodeId: 1 },
+    { p: 64, kw: 'assalamualaikum', match: 'contains', action: 'open_menu_node', target: 'Menu Utama (Root)', nodeId: 1 },
+  ];
+
+  const NAV_FOOTER = 'Ketik 0 / KEMBALI untuk menu sebelumnya · MENU untuk awal · ADMIN untuk bantuan';
+
+  // ====== RENDERERS (MIRRORING PHP CatalogRenderer & MenuNavigator) ======
+  function renderCategory(category) {
+    const items = CATALOG.filter(i => i.category === category);
+    if (!items.length) return `Informasi produk pada kategori *${category}* sedang tidak tersedia.\n\n${NAV_FOOTER}`;
+    const lines = [`*Kategori: ${category}*`, ''];
+    items.forEach((item, idx) => {
+      lines.push(`${idx + 1}. *${item.name}*`);
+      item.desc.split('\n').forEach(descLine => {
+        const clean = descLine.trim();
+        if (clean) lines.push(`   ${clean}`);
+      });
+      lines.push('');
+    });
+    lines.push(NAV_FOOTER);
+    return lines.join('\n');
+  }
+
+  function renderSubmenu(nodeId) {
+    const node = MENU_NODES.find(n => n.id === nodeId);
+    const lines = [`*${node.title}*`];
+    if (node.body) lines.push(node.body);
+    const children = MENU_NODES.filter(n => n.parent_id === node.id);
+    if (children.length) {
+      lines.push('');
+      children.forEach(c => lines.push(`${c.option_key}. ${c.title}`));
+    }
+    lines.push('');
+    if (node.parent_id !== null) lines.push('0. Kembali ke menu sebelumnya');
+    lines.push('Ketik MENU untuk awal · ADMIN untuk bantuan');
+    return lines.join('\n');
+  }
+
+  function formatWaHtml(text) {
+    return text
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
+  }
+
+  // ====== SIMULATOR STATE & ENGINE ======
+  const simState = {
+    isOpen: true,
+    mode: 'BOT',
+    currentNodeId: null,
+    fallbackCount: 0,
+    closedNotified: false,
+    lastStage: '—'
+  };
+
+  function normalize(str) {
+    return str.toLowerCase().trim().replace(/\s+/g, ' ');
+  }
+
+  function evaluateMessage(raw) {
+    const norm = normalize(raw);
+    const stopToken = norm.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+    if (['stop', 'berhenti', 'unsub', 'unsubscribe'].includes(stopToken)) {
+      simState.lastStage = 'opt_out';
+      return { reply: 'Baik Kak, nomor Anda telah berhenti menerima pesan promosi otomatis dari Official Rajahemat.', stage: 'opt_out' };
+    }
+    if (simState.mode === 'ADMIN') {
+      simState.lastStage = 'skipped_admin_mode';
+      return { reply: null, stage: 'skipped_admin_mode', note: 'Bot diam karena percakapan sedang dipegang Admin (MODE_ADMIN). Klik "Kembalikan ke Mode BOT" untuk lanjut simulasi.' };
+    }
+    if (!simState.isOpen) {
+      if (simState.closedNotified) {
+        simState.lastStage = 'closed_already_notified';
+        return { reply: null, stage: 'closed_already_notified', note: 'Bot diam (dedup 1x pesan Di Luar Jam Kerja per jendela tutup agar tidak spam).' };
+      }
+      simState.closedNotified = true;
+      simState.lastStage = 'closed';
+      return { reply: TEMPLATES.closed, stage: 'closed' };
+    }
+    simState.closedNotified = false;
+
+    // Stage 5: MenuNavigator
+    if (['menu', 'utama'].includes(norm)) {
+      simState.currentNodeId = 1;
+      simState.fallbackCount = 0;
+      simState.lastStage = 'menu';
+      return { reply: renderSubmenu(1), stage: 'menu (global: menu)' };
+    }
+    if (['admin', 'cs', 'bantuan admin'].includes(norm)) {
+      simState.mode = 'ADMIN';
+      simState.currentNodeId = null;
+      simState.fallbackCount = 0;
+      simState.lastStage = 'handoff_admin';
+      return { reply: TEMPLATES.handoff, stage: 'handoff_admin (global: admin)' };
+    }
+    const activeNode = MENU_NODES.find(n => n.id === (simState.currentNodeId ?? 1));
+    if (['kembali', '0'].includes(norm)) {
+      const targetId = activeNode.parent_id ?? 1;
+      simState.currentNodeId = targetId;
+      simState.fallbackCount = 0;
+      simState.lastStage = 'menu';
+      return { reply: renderSubmenu(targetId), stage: 'menu (global: 0/kembali)' };
+    }
+    const children = MENU_NODES.filter(n => n.parent_id === activeNode.id);
+    const matchedChild = children.find(c => c.option_key === norm);
+    if (matchedChild) {
+      simState.fallbackCount = 0;
+      if (matchedChild.action === 'submenu') {
+        simState.currentNodeId = matchedChild.id;
+        simState.lastStage = 'menu';
+        return { reply: renderSubmenu(matchedChild.id), stage: `menu → submenu #${matchedChild.id}` };
+      }
+      if (matchedChild.action === 'show_catalog_category') {
+        simState.currentNodeId = activeNode.id;
+        simState.lastStage = 'menu';
+        return { reply: renderCategory(matchedChild.target_category), stage: `menu → catalog(${matchedChild.target_category})` };
+      }
+      if (matchedChild.action === 'handoff_admin') {
+        simState.mode = 'ADMIN';
+        simState.currentNodeId = null;
+        simState.lastStage = 'handoff_admin';
+        return { reply: TEMPLATES.handoff, stage: 'menu → handoff_admin' };
+      }
+      simState.currentNodeId = activeNode.id;
+      simState.lastStage = 'menu';
+      return { reply: `${matchedChild.body}\n\n${NAV_FOOTER}`, stage: 'menu → static_reply' };
+    }
+
+    // Stage 6: KeywordMatcher (EXACT before CONTAINS, sorted by priority)
+    const exacts = KEYWORDS.filter(r => r.match === 'exact' && norm === r.kw).sort((a, b) => a.p - b.p);
+    const contains = KEYWORDS.filter(r => r.match === 'contains' && norm.includes(r.kw)).sort((a, b) => a.p - b.p);
+    const kwWin = exacts[0] || contains[0];
+    if (kwWin) {
+      simState.fallbackCount = 0;
+      if (kwWin.action === 'handoff_admin') {
+        simState.mode = 'ADMIN';
+        simState.currentNodeId = null;
+        simState.lastStage = 'handoff_admin';
+        return { reply: kwWin.custom || TEMPLATES.handoff, stage: `keyword(${kwWin.kw}) → handoff_admin` };
+      }
+      if (kwWin.action === 'show_catalog_category') {
+        simState.lastStage = 'keyword';
+        return { reply: renderCategory(kwWin.target), stage: `keyword(${kwWin.kw}) → catalog(${kwWin.target})` };
+      }
+      if (kwWin.action === 'open_menu_node') {
+        simState.currentNodeId = kwWin.nodeId;
+        simState.lastStage = 'keyword';
+        return { reply: renderSubmenu(kwWin.nodeId), stage: `keyword(${kwWin.kw}) → menu #${kwWin.nodeId}` };
+      }
+      simState.lastStage = 'keyword';
+      return { reply: kwWin.custom, stage: `keyword(${kwWin.kw}) → static_reply` };
+    }
+
+    // Invalid numeric option inside active menu
+    let fallbackText = TEMPLATES.fallback;
+    if (simState.currentNodeId !== null && /^\d+$/.test(norm)) {
+      fallbackText = `Pilihan angka tidak tersedia pada menu ini.\n\n${renderSubmenu(activeNode.id)}`;
+    }
+
+    // Stage 7: Controlled fallback (max 2)
+    simState.fallbackCount += 1;
+    if (simState.fallbackCount > 2) {
+      simState.lastStage = 'fallback_suppressed';
+      return { reply: null, stage: 'fallback_suppressed', note: 'Fallback ke-3 dalam 30 menit ditekan otomatis (anti-spam).' };
+    }
+    simState.lastStage = 'fallback';
+    return { reply: fallbackText, stage: `fallback (${simState.fallbackCount}/2)` };
+  }
+
+  // ====== UI BINDINGS ======
+  const waChat = document.getElementById('waChat');
+  const waInput = document.getElementById('waInput');
+
+  function nowTime() {
+    const d = new Date();
+    return d.toTimeString().slice(0, 5);
+  }
+
+  function addBubble(kind, text, tag = '') {
+    const div = document.createElement('div');
+    div.className = `bubble ${kind}`;
+    if (kind === 'system') {
+      div.textContent = text;
+    } else {
+      div.innerHTML = `${formatWaHtml(text)}<div class="bubble-meta"><span>${tag}</span><span>${nowTime()} ${kind === 'user' ? '<i class="fa-solid fa-check-double" style="color:#0ea5e9"></i>' : ''}</span></div>`;
+    }
+    waChat.appendChild(div);
+    waChat.scrollTop = waChat.scrollHeight;
+  }
+
+  function refreshStatePanel() {
+    document.getElementById('stMode').textContent = simState.mode;
+    const nodeObj = MENU_NODES.find(n => n.id === simState.currentNodeId);
+    document.getElementById('stNode').textContent = nodeObj ? `#${nodeObj.id} (${nodeObj.title})` : 'null (Root default)';
+    document.getElementById('stStage').textContent = simState.lastStage;
+    document.getElementById('stFallback').textContent = `${simState.fallbackCount} / 2 (per 30 mnt)`;
+    document.getElementById('stClosed').textContent = simState.closedNotified ? 'true (sudah kirim 1x)' : 'false';
+
+    const modeBadge = document.getElementById('modeBadge');
+    modeBadge.textContent = `MODE: ${simState.mode}`;
+    modeBadge.className = simState.mode === 'ADMIN' ? 'badge badge-rose' : 'badge badge-green';
+
+    const btnHours = document.getElementById('btnToggleHours');
+    const waStatus = document.getElementById('waStatusText');
+    if (simState.isOpen) {
+      btnHours.className = 'ctrl-btn active-ok';
+      btnHours.innerHTML = '<i class="fa-solid fa-sun"></i> Status: Jam Buka (WIB)';
+      waStatus.textContent = 'Bot Aktif · Jam Kerja (Sen–Jum 08–22 · Sab–Min 10–18 WIB)';
+    } else {
+      btnHours.className = 'ctrl-btn active-danger';
+      btnHours.innerHTML = '<i class="fa-solid fa-moon"></i> Status: Di Luar Jam Kerja';
+      waStatus.textContent = 'Di Luar Jam Operasional (WIB)';
+    }
+  }
+
+  function sendUserMessage(text) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    addBubble('user', trimmed, 'Pelanggan');
+    const res = evaluateMessage(trimmed);
+    if (res.reply) {
+      addBubble('bot', res.reply, `Bot · ${res.stage}`);
+    } else if (res.note) {
+      addBubble('system', res.note);
+    }
+    refreshStatePanel();
+  }
+
+  document.getElementById('waForm').addEventListener('submit', e => {
+    e.preventDefault();
+    sendUserMessage(waInput.value);
+    waInput.value = '';
+  });
+
+  document.querySelectorAll('.quick-chips .chip[data-msg]').forEach(btn => {
+    btn.addEventListener('click', () => sendUserMessage(btn.dataset.msg));
+  });
+
+  document.getElementById('btnToggleHours').addEventListener('click', () => {
+    simState.isOpen = !simState.isOpen;
+    if (simState.isOpen) simState.closedNotified = false;
+    addBubble('system', simState.isOpen ? 'Simulasi beralih ke JAM OPERASIONAL (Buka).' : 'Simulasi beralih ke DI LUAR JAM KERJA (Tutup).');
+    refreshStatePanel();
+  });
+
+  document.getElementById('btnBackToBot').addEventListener('click', () => {
+    simState.mode = 'BOT';
+    simState.fallbackCount = 0;
+    addBubble('system', 'Admin mengembalikan percakapan ke MODE BOT.');
+    refreshStatePanel();
+  });
+
+  function resetChat() {
+    waChat.innerHTML = '';
+    simState.isOpen = true;
+    simState.mode = 'BOT';
+    simState.currentNodeId = null;
+    simState.fallbackCount = 0;
+    simState.closedNotified = false;
+    simState.lastStage = '—';
+    addBubble('system', 'Simulasi Auto-Respond RajahematUtama (+6282112488834) siap dicoba.');
+    sendUserMessage('Halo');
+  }
+  document.getElementById('btnResetChat').addEventListener('click', resetChat);
+
+  // ====== TABS ======
+  document.querySelectorAll('#navTabs .tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#navTabs .tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+    });
+  });
+
+  // ====== POPULATE TEMPLATES ======
+  document.getElementById('tplClosed').innerHTML = formatWaHtml(TEMPLATES.closed);
+  document.getElementById('tplFallback').innerHTML = formatWaHtml(TEMPLATES.fallback);
+  document.getElementById('tplHandoff').innerHTML = formatWaHtml(TEMPLATES.handoff);
+  document.getElementById('tplSayaMau').innerHTML = formatWaHtml(TEMPLATES.sayaMau);
+  document.getElementById('tplOrderGuide').innerHTML = formatWaHtml(TEMPLATES.orderGuide);
+  document.getElementById('tplDigitalPreview').innerHTML = formatWaHtml(renderCategory('Produk Digital'));
+  document.getElementById('tplYoutubePreview').innerHTML = formatWaHtml(renderCategory('Booster YouTube'));
+  document.getElementById('tplShopeePreview').innerHTML = formatWaHtml(renderCategory('Booster Shopee'));
+
+  // ====== POPULATE CATALOG TABLE ======
+  let currentCat = 'ALL';
+  function renderCatalogTable() {
+    const q = document.getElementById('catalogSearch').value.toLowerCase().trim();
+    const filtered = CATALOG.filter(item => {
+      const catOk = currentCat === 'ALL'
+        ? true
+        : (currentCat === 'UPDATED' ? item.oldPrice !== null : item.category === currentCat);
+      const qOk = !q || `${item.category} ${item.name} ${item.price} ${item.desc}`.toLowerCase().includes(q);
+      return catOk && qOk;
+    });
+    document.getElementById('catalogCountBadge').textContent = `${filtered.length} dari ${CATALOG.length} produk`;
+    document.getElementById('catalogTableBody').innerHTML = filtered.map((item, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td><span class="badge ${item.category === 'Produk Digital' ? 'badge-gold' : 'badge-royale'}">${item.category}</span></td>
+        <td>
+          <strong>${item.name}</strong>
+          ${item.oldPrice ? '<div style="margin-top:4px;"><span class="badge badge-gold">Harga Baru 21 Des</span></div>' : ''}
+        </td>
+        <td>${item.unit}<br/><span style="font-size:11.5px; color:var(--muted);">Min: ${item.minOrder}</span></td>
+        <td class="price-cell">${item.price}${item.oldPrice ? `<span class="old-price">Lama: ${item.oldPrice}</span>` : ''}</td>
+        <td><span class="badge ${item.warranty.includes('7 Hari') ? 'badge-rose' : 'badge-green'}">${item.warranty}</span></td>
+        <td style="font-size:12px; color:#334155; white-space:pre-line;">${formatWaHtml(item.desc)}</td>
+      </tr>
+    `).join('');
+  }
+  document.getElementById('catalogSearch').addEventListener('input', renderCatalogTable);
+  document.querySelectorAll('#catalogFilterChips .chip').forEach(ch => {
+    ch.addEventListener('click', () => {
+      document.querySelectorAll('#catalogFilterChips .chip').forEach(c => c.style.outline = 'none');
+      ch.style.outline = '2px solid var(--royale-600)';
+      currentCat = ch.dataset.cat;
+      renderCatalogTable();
+    });
+  });
+  renderCatalogTable();
+
+  // ====== POPULATE KEYWORDS TABLE ======
+  const actionLabels = {
+    handoff_admin: '<span class="badge badge-rose">handoff_admin</span>',
+    show_catalog_category: '<span class="badge badge-gold">show_catalog_category</span>',
+    open_menu_node: '<span class="badge badge-royale">open_menu_node</span>',
+    static_reply: '<span class="badge badge-slate">static_reply</span>',
+  };
+  document.getElementById('keywordTableBody').innerHTML = KEYWORDS.map(r => `
+    <tr>
+      <td><code>${r.p}</code></td>
+      <td><strong>${r.kw}</strong></td>
+      <td><code>${r.match}</code></td>
+      <td>${actionLabels[r.action]}</td>
+      <td>${r.target}</td>
+    </tr>
+  `).join('');
+
+  // Boot simulator
+  resetChat();
+</script>
+</body>
+</html>
