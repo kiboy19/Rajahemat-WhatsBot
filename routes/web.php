@@ -44,6 +44,7 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::get('/accounts/{account}/qr', [WhatsappAccountController::class, 'qr'])->name('accounts.qr');
     Route::post('/accounts/{account}/sync', [WhatsappAccountController::class, 'sync'])->name('accounts.sync');
     Route::post('/accounts/{account}/start', [WhatsappAccountController::class, 'start'])->name('accounts.start');
+    Route::post('/accounts/{account}/reset', [WhatsappAccountController::class, 'reset'])->name('accounts.reset');
     Route::post('/accounts/{account}/verify', [WhatsappAccountController::class, 'verify'])->name('accounts.verify');
     Route::post('/accounts/{account}/logout', [WhatsappAccountController::class, 'logout'])->name('accounts.logout');
     Route::put('/accounts/{account}/admins', [WhatsappAccountController::class, 'syncAdmins'])->name('accounts.admins.sync');

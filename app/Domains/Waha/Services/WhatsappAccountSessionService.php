@@ -97,6 +97,12 @@ class WhatsappAccountSessionService
                 // Always persist identity_mismatch lock even if stopSession fails.
             }
 
+            try {
+                $this->gateway->logoutSession($account->waha_session_name);
+            } catch (Throwable) {
+                // Best-effort cleanup of wrong-phone credentials in WAHA.
+            }
+
             $account->update([
                 'connection_status' => WhatsappAccount::STATUS_IDENTITY_MISMATCH,
                 'connected_wa_id' => $info->connectedWaId,
@@ -207,6 +213,18 @@ class WhatsappAccountSessionService
 
     public function reconnectSession(User $actor, WhatsappAccount $account, ?string $ipAddress = null): WhatsappAccount
     {
+        // If session was mismatched or failed, wipe stale/wrong-phone WAHA auth state before recreating.
+        if (in_array($account->connection_status, [
+            WhatsappAccount::STATUS_IDENTITY_MISMATCH,
+            WhatsappAccount::STATUS_FAILED,
+        ], true)) {
+            try {
+                $this->gateway->logoutSession($account->waha_session_name);
+            } catch (Throwable) {
+                // Proceed to recreate session even if old session is already gone.
+            }
+        }
+
         $info = $this->gateway->createAndStartSession($account->waha_session_name);
 
         $account->update([
@@ -221,6 +239,41 @@ class WhatsappAccountSessionService
             'actor_user_id' => $actor->id,
             'whatsapp_account_id' => $account->id,
             'action' => 'session.reconnected',
+            'subject_type' => WhatsappAccount::class,
+            'subject_id' => $account->id,
+            'metadata' => [
+                'waha_session_name' => $account->waha_session_name,
+                'status' => $info->status,
+            ],
+            'ip_address' => $ipAddress,
+            'created_at' => now('UTC'),
+        ]);
+
+        return $account->refresh();
+    }
+
+    public function resetSession(User $actor, WhatsappAccount $account, ?string $ipAddress = null): WhatsappAccount
+    {
+        try {
+            $this->gateway->logoutSession($account->waha_session_name);
+        } catch (Throwable) {
+            // Proceed to recreate clean WAHA session even if old session was already deleted/revoked.
+        }
+
+        $info = $this->gateway->createAndStartSession($account->waha_session_name);
+
+        $account->update([
+            'connection_status' => $info->status,
+            'connected_wa_id' => null,
+            'connected_phone_e164' => null,
+            'requires_manual_verification' => true,
+            'last_seen_at' => now('UTC'),
+        ]);
+
+        AuditLog::create([
+            'actor_user_id' => $actor->id,
+            'whatsapp_account_id' => $account->id,
+            'action' => 'session.reset',
             'subject_type' => WhatsappAccount::class,
             'subject_id' => $account->id,
             'metadata' => [

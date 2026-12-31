@@ -40,6 +40,24 @@ class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterf
             'start' => true,
         ]));
 
+        // WAHA returns 422/409 when a session with this name already exists (e.g. STOPPED/FAILED).
+        // Fall back to starting the existing session so reconnect never gets trapped.
+        if (in_array($response->status(), [409, 422], true)) {
+            $encoded = rawurlencode($sessionName);
+            $startResponse = $this->request(fn (PendingRequest $http) => $http->post("/api/sessions/{$encoded}/start"));
+
+            if (in_array($startResponse->status(), [409, 422], true)) {
+                return $this->getSession($sessionName);
+            }
+
+            $this->throwIfFailed($startResponse, ambiguousOnServerError: false);
+            $startJson = $this->jsonArray($startResponse);
+
+            return isset($startJson['status'])
+                ? $this->parseSessionInfo($sessionName, $startJson)
+                : $this->getSession($sessionName);
+        }
+
         $this->throwIfFailed($response, ambiguousOnServerError: false);
 
         return $this->parseSessionInfo($sessionName, $this->jsonArray($response));
@@ -49,6 +67,10 @@ class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterf
     {
         $encoded = rawurlencode($sessionName);
         $response = $this->request(fn (PendingRequest $http) => $http->get("/api/sessions/{$encoded}"));
+
+        if ($response->status() === 404) {
+            return new WahaSessionInfo($sessionName, 'disconnected');
+        }
 
         $this->throwIfFailed($response, ambiguousOnServerError: false);
 
@@ -60,15 +82,39 @@ class WahaHttpClient implements WahaGatewayInterface, WahaContactDirectoryInterf
         $encoded = rawurlencode($sessionName);
         $response = $this->request(fn (PendingRequest $http) => $http->post("/api/sessions/{$encoded}/stop"));
 
+        if ($response->status() === 404) {
+            return;
+        }
+
         $this->throwIfFailed($response, ambiguousOnServerError: false);
     }
 
     public function logoutSession(string $sessionName): void
     {
         $encoded = rawurlencode($sessionName);
-        $response = $this->request(fn (PendingRequest $http) => $http->post("/api/sessions/{$encoded}/logout"));
 
-        $this->throwIfFailed($response, ambiguousOnServerError: false);
+        // 1. Best-effort logout (may return 404/422/500 if device was already unlinked from phone or stopped).
+        try {
+            $this->request(fn (PendingRequest $http) => $http->post("/api/sessions/{$encoded}/logout"));
+        } catch (\Throwable) {
+            // Continue to stop & delete stale session store.
+        }
+
+        // 2. Best-effort stop before deleting GOWS session files.
+        try {
+            $this->request(fn (PendingRequest $http) => $http->post("/api/sessions/{$encoded}/stop"));
+        } catch (\Throwable) {
+            // Continue to delete session.
+        }
+
+        // 3. Delete session completely in WAHA so wrong-phone / revoked auth state is wiped clean.
+        $deleteResponse = $this->request(fn (PendingRequest $http) => $http->delete("/api/sessions/{$encoded}"));
+
+        if ($deleteResponse->status() === 404) {
+            return;
+        }
+
+        $this->throwIfFailed($deleteResponse, ambiguousOnServerError: false);
     }
 
     public function getQrCode(string $sessionName): WahaQrCode

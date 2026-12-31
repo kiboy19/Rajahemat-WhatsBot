@@ -32,7 +32,7 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
         expected_phone_e164: '',
     });
 
-    const [qrModal, setQrModal] = useState<{ label: string; dataUri: string | null; error: string | null } | null>(null);
+    const [qrModal, setQrModal] = useState<{ account: WhatsappAccountItem; label: string; dataUri: string | null; error: string | null } | null>(null);
     const [pacingAccount, setPacingAccount] = useState<WhatsappAccountItem | null>(null);
 
     const workingCount = accounts.filter((a) => a.connection_status === 'working' && !a.requires_manual_verification).length;
@@ -46,21 +46,22 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
     };
 
     const openQr = async (account: WhatsappAccountItem) => {
-        setQrModal({ label: account.label, dataUri: null, error: null });
+        setQrModal({ account, label: account.label, dataUri: null, error: null });
         try {
             const resp = await fetch(`/accounts/${account.id}/qr`, { headers: { Accept: 'application/json' } });
             const json = await resp.json();
             if (!resp.ok) {
-                setQrModal({ label: account.label, dataUri: null, error: json.message ?? 'Gagal memuat QR.' });
+                setQrModal({ account, label: account.label, dataUri: null, error: json.message ?? 'Gagal memuat QR.' });
                 return;
             }
             setQrModal({
+                account,
                 label: account.label,
                 dataUri: `data:${json.mime_type};base64,${json.base64_data}`,
                 error: null,
             });
         } catch {
-            setQrModal({ label: account.label, dataUri: null, error: 'Gagal menghubungi server.' });
+            setQrModal({ account, label: account.label, dataUri: null, error: 'Gagal menghubungi server.' });
         }
     };
 
@@ -327,7 +328,27 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        if (window.confirm(`Putuskan sesi WhatsApp untuk "${account.label}"?`)) {
+                                        if (
+                                            window.confirm(
+                                                `Reset sesi WAHA untuk "${account.label}" dan buat QR baru?\n\nSesi perangkat lama akan dihapus dari WAHA agar bisa scan ulang di HP yang benar. Data bot, katalog, kontak & jadwal tetap aman.`,
+                                            )
+                                        ) {
+                                            router.post(`/accounts/${account.id}/reset`);
+                                        }
+                                    }}
+                                    className="royale-btn-soft py-1.5 px-3 text-xs text-amber-800 border-amber-200 bg-amber-50/80"
+                                >
+                                    <i className="fa-solid fa-rotate-right" aria-hidden="true" />
+                                    Reset &amp; QR Baru
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (
+                                            window.confirm(
+                                                `Putuskan dan hapus sesi WhatsApp di WAHA untuk "${account.label}"?`,
+                                            )
+                                        ) {
                                             router.post(`/accounts/${account.id}/logout`);
                                         }
                                     }}
@@ -396,16 +417,40 @@ export default function AccountsIndex({ accounts, admins }: AccountsPageProps) {
                             </button>
                         </div>
                         {qrModal.error ? (
-                            <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 p-3.5 rounded-xl flex items-center gap-2">
-                                <i className="fa-solid fa-circle-exclamation" aria-hidden="true" />
-                                {qrModal.error}
-                            </p>
+                            <div className="space-y-3">
+                                <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 p-3.5 rounded-xl flex items-center gap-2">
+                                    <i className="fa-solid fa-circle-exclamation" aria-hidden="true" />
+                                    {qrModal.error}
+                                </p>
+                                <div className="flex items-center justify-end gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => openQr(qrModal.account)}
+                                        className="royale-btn-soft py-1.5 px-3 text-xs"
+                                    >
+                                        <i className="fa-solid fa-arrows-rotate text-indigo-600" aria-hidden="true" />
+                                        Muat Ulang QR
+                                    </button>
+                                </div>
+                            </div>
                         ) : qrModal.dataUri ? (
-                            <img
-                                src={qrModal.dataUri}
-                                alt="QR WhatsApp"
-                                className="w-64 h-64 mx-auto border border-[#E2E7F5] rounded-2xl p-2 bg-white shadow-xs"
-                            />
+                            <div className="space-y-3">
+                                <img
+                                    src={qrModal.dataUri}
+                                    alt="QR WhatsApp"
+                                    className="w-64 h-64 mx-auto border border-[#E2E7F5] rounded-2xl p-2 bg-white shadow-xs"
+                                />
+                                <div className="flex justify-center">
+                                    <button
+                                        type="button"
+                                        onClick={() => openQr(qrModal.account)}
+                                        className="royale-btn-soft py-1.5 px-3 text-xs"
+                                    >
+                                        <i className="fa-solid fa-arrows-rotate text-indigo-600" aria-hidden="true" />
+                                        Perbarui QR
+                                    </button>
+                                </div>
+                            </div>
                         ) : (
                             <p className="text-xs text-[#7C82A1] text-center py-12">
                                 <i className="fa-solid fa-spinner fa-spin mr-1.5 text-indigo-600" aria-hidden="true" />

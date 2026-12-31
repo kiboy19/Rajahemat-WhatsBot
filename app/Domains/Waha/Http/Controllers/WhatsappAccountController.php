@@ -132,11 +132,24 @@ class WhatsappAccountController extends Controller
 
         try {
             $this->sessionService->reconnectSession($request->user(), $account, $request->ip());
-        } catch (Throwable) {
-            return back()->with('error', 'Gagal memulai ulang sesi WAHA.');
+        } catch (Throwable $e) {
+            return back()->with('error', 'Gagal memulai ulang sesi WAHA: '.$e->getMessage());
         }
 
-        return back()->with('success', 'Sesi WAHA dimulai ulang. Pindai QR lalu konfirmasi identitas nomor.');
+        return back()->with('success', 'Sesi WAHA dimulai ulang. Tunggu 2–3 detik lalu klik Tampilkan QR.');
+    }
+
+    public function reset(Request $request, WhatsappAccount $account): RedirectResponse
+    {
+        Gate::authorize('manage', $account);
+
+        try {
+            $this->sessionService->resetSession($request->user(), $account, $request->ip());
+        } catch (Throwable $e) {
+            return back()->with('error', 'Gagal mereset sesi WAHA: '.$e->getMessage());
+        }
+
+        return back()->with('success', 'Sesi WAHA lama dihapus bersih & sesi baru dibuat. Klik Tampilkan QR untuk scan ulang.');
     }
 
     public function logout(Request $request, WhatsappAccount $account): RedirectResponse
@@ -145,7 +158,7 @@ class WhatsappAccountController extends Controller
 
         $this->sessionService->logoutAndDisconnect($request->user(), $account, $request->ip());
 
-        return back()->with('success', 'Sesi WhatsApp telah diputuskan.');
+        return back()->with('success', 'Sesi WhatsApp telah diputuskan dan dibersihkan dari WAHA.');
     }
 
     public function syncAdmins(Request $request, WhatsappAccount $account): RedirectResponse

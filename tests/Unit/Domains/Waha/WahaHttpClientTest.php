@@ -469,4 +469,54 @@ class WahaHttpClientTest extends TestCase
         $pending = $groupGateway->joinGroup('rajahemat_cs_1', 'https://chat.whatsapp.com/ZyXwVuTsRqPoNmLkJiHgFe');
         $this->assertTrue($pending->pendingApproval);
     }
+
+    public function test_create_and_start_session_falls_back_to_start_when_session_already_exists(): void
+    {
+        Http::fake([
+            'http://waha.internal:3000/api/sessions' => Http::response([
+                'message' => "Session 'ariel' already exists",
+            ], 422),
+            'http://waha.internal:3000/api/sessions/ariel/start' => Http::response([
+                'name' => 'ariel',
+                'status' => 'SCAN_QR_CODE',
+            ], 200),
+        ]);
+
+        $client = app(WahaGatewayInterface::class);
+        $info = $client->createAndStartSession('ariel');
+
+        $this->assertSame('ariel', $info->sessionName);
+        $this->assertSame('scan_qr', $info->status);
+
+        Http::assertSent(fn (Request $r): bool => $r->method() === 'POST' && $r->url() === 'http://waha.internal:3000/api/sessions/ariel/start');
+    }
+
+    public function test_logout_session_stops_and_deletes_session_even_when_logout_endpoint_fails(): void
+    {
+        Http::fake([
+            'http://waha.internal:3000/api/sessions/ariel/logout' => Http::response(['message' => 'Session stopped'], 422),
+            'http://waha.internal:3000/api/sessions/ariel/stop' => Http::response(['name' => 'ariel', 'status' => 'STOPPED'], 200),
+            'http://waha.internal:3000/api/sessions/ariel' => Http::response('', 200),
+        ]);
+
+        $client = app(WahaGatewayInterface::class);
+        $client->logoutSession('ariel');
+
+        Http::assertSent(fn (Request $r): bool => $r->method() === 'POST' && $r->url() === 'http://waha.internal:3000/api/sessions/ariel/logout');
+        Http::assertSent(fn (Request $r): bool => $r->method() === 'POST' && $r->url() === 'http://waha.internal:3000/api/sessions/ariel/stop');
+        Http::assertSent(fn (Request $r): bool => $r->method() === 'DELETE' && $r->url() === 'http://waha.internal:3000/api/sessions/ariel');
+    }
+
+    public function test_get_session_returns_disconnected_cleanly_when_waha_returns_404(): void
+    {
+        Http::fake([
+            'http://waha.internal:3000/api/sessions/ariel' => Http::response(['message' => 'Session not found'], 404),
+        ]);
+
+        $client = app(WahaGatewayInterface::class);
+        $info = $client->getSession('ariel');
+
+        $this->assertSame('ariel', $info->sessionName);
+        $this->assertSame('disconnected', $info->status);
+    }
 }

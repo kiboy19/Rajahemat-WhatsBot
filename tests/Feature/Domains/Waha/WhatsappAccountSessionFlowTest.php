@@ -190,6 +190,7 @@ class WhatsappAccountSessionFlowTest extends TestCase
         $this->actingAs($admin)->post("/accounts/{$account->id}/verify")->assertStatus(403);
         $this->actingAs($admin)->post("/accounts/{$account->id}/logout")->assertStatus(403);
         $this->actingAs($admin)->post("/accounts/{$account->id}/start")->assertStatus(403);
+        $this->actingAs($admin)->post("/accounts/{$account->id}/reset")->assertStatus(403);
     }
 
     public function test_confirm_and_activate_syncs_live_waha_and_rejects_stale_restored_db_working_status(): void
@@ -264,5 +265,83 @@ class WhatsappAccountSessionFlowTest extends TestCase
         $this->assertSame(WhatsappAccount::STATUS_SCAN_QR, $account->connection_status);
         $this->assertTrue($account->requires_manual_verification);
         $this->assertTrue(AuditLog::where('action', 'session.reconnected')->exists());
+    }
+
+    public function test_owner_can_reset_trapped_wrong_phone_session_to_fresh_scan_qr(): void
+    {
+        $owner = User::factory()->owner()->create();
+        $account = WhatsappAccount::create([
+            'label' => 'RajahematUtama',
+            'waha_session_name' => 'ariel',
+            'expected_phone_e164' => '+6282112488834',
+            'connected_phone_e164' => '+6289999999999',
+            'connected_wa_id' => '6289999999999@c.us',
+            'connection_status' => WhatsappAccount::STATUS_IDENTITY_MISMATCH,
+            'requires_manual_verification' => true,
+        ]);
+
+        $fakeGateway = new class implements WahaGatewayInterface
+        {
+            /** @var list<string> */
+            public array $calls = [];
+
+            public function createAndStartSession(string $sessionName): WahaSessionInfo
+            {
+                $this->calls[] = "createAndStart:{$sessionName}";
+
+                return new WahaSessionInfo($sessionName, 'scan_qr');
+            }
+
+            public function getSession(string $sessionName): WahaSessionInfo
+            {
+                return new WahaSessionInfo($sessionName, 'scan_qr');
+            }
+
+            public function stopSession(string $sessionName): void {}
+
+            public function logoutSession(string $sessionName): void
+            {
+                $this->calls[] = "logout:{$sessionName}";
+            }
+
+            public function getQrCode(string $sessionName): WahaQrCode
+            {
+                return new WahaQrCode('image/png', 'FRESH_QR');
+            }
+
+            public function sendText(string $sessionName, string $chatId, string $text): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function sendImage(string $sessionName, string $chatId, string $mimeType, string $base64Data, ?string $caption = null, ?string $filename = null): WahaSendResult
+            {
+                return new WahaSendResult('id');
+            }
+
+            public function resolveLid(string $sessionName, string $lid): ?\App\Domains\Waha\Data\WahaResolvedContact
+            {
+                return null;
+            }
+
+            public function getRecentChatMessages(string $sessionName, string $chatId, int $limit = 10): array
+            {
+                return [];
+            }
+        };
+
+        $this->app->instance(WahaGatewayInterface::class, $fakeGateway);
+
+        $this->actingAs($owner)
+            ->post("/accounts/{$account->id}/reset")
+            ->assertRedirect();
+
+        $account->refresh();
+        $this->assertSame(['logout:ariel', 'createAndStart:ariel'], $fakeGateway->calls);
+        $this->assertSame(WhatsappAccount::STATUS_SCAN_QR, $account->connection_status);
+        $this->assertNull($account->connected_phone_e164);
+        $this->assertNull($account->connected_wa_id);
+        $this->assertTrue($account->requires_manual_verification);
+        $this->assertTrue(AuditLog::where('action', 'session.reset')->exists());
     }
 }
